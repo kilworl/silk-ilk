@@ -1,0 +1,7 @@
+node_modules
+.next
+dist
+coverage
+apps/mobile
+apps/api/drizzle
+package-lock.json

@@ -1,0 +1,22 @@
+# Dependencias
+node_modules/
+
+# Builds
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Entorno (nunca subir secretos)
+.env
+.env.*
+!.env.example
+
+# Sistema / IDE
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log

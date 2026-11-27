@@ -1,0 +1,23 @@
+{
+  "name": "silk-ilk",
+  "private": true,
+  "description": "SILK · Fase 1: control de herramientas, equipos y andamios con QR (ILK Ingeniería S.A.S.)",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "lint": "npm run lint --workspaces",
+    "test": "npm run test --workspaces",
+    "build": "npm run build --workspaces",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d postgres"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
