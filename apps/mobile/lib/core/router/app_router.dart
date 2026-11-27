@@ -1,0 +1,52 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../features/assets/domain/entities/movement_type.dart';
+import '../../features/assets/presentation/pages/asset_detail_page.dart';
+import '../../features/assets/presentation/pages/inventory_page.dart';
+import '../../features/assets/presentation/pages/scanner_page.dart';
+import '../../features/auth/presentation/controllers/auth_controller.dart';
+import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/movements/presentation/pages/register_movement_page.dart';
+import '../../features/movements/presentation/pages/sync_queue_page.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  // Notifica a go_router cuando cambia la sesión para re-evaluar el redirect.
+  final authChanges = ValueNotifier<int>(0);
+  ref
+    ..listen(authControllerProvider, (_, _) => authChanges.value++)
+    ..onDispose(authChanges.dispose);
+
+  return GoRouter(
+    initialLocation: '/',
+    refreshListenable: authChanges,
+    redirect: (context, state) {
+      final auth = ref.read(authControllerProvider);
+      if (auth.isLoading && !auth.hasValue) return null;
+      final loggedIn = auth.value != null;
+      final atLogin = state.matchedLocation == '/login';
+      if (!loggedIn) return atLogin ? null : '/login';
+      return atLogin ? '/' : null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
+      GoRoute(path: '/', builder: (_, _) => const InventoryPage()),
+      GoRoute(path: '/scan', builder: (_, _) => const ScannerPage()),
+      GoRoute(path: '/sync', builder: (_, _) => const SyncQueuePage()),
+      GoRoute(
+        path: '/assets/:id',
+        builder: (_, state) => AssetDetailPage(assetId: state.pathParameters['id']!),
+        routes: [
+          GoRoute(
+            path: 'move/:type',
+            builder: (_, state) => RegisterMovementPage(
+              assetId: state.pathParameters['id']!,
+              type: MovementType.parse(state.pathParameters['type']!),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+});
