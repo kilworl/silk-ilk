@@ -1,0 +1,129 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { createUseCases } from '../../src/container.js';
+import { buildApp } from '../../src/interfaces/http/app.js';
+import {
+  InMemoryAssetRepository,
+  InMemoryMovementRepository,
+  InMemoryProjectRepository,
+  InMemoryUserRepository,
+  SequentialIds,
+  fakeHasher,
+  makeProject,
+  makeUser,
+} from '../support/in-memory.js';
+
+const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
+const BODEGA_ID = '33333333-3333-4333-8333-333333333333';
+const CLIENTE_ID = '44444444-4444-4444-8444-444444444444';
+
+describe('API HTTP (in-memory)', () => {
+  let app: FastifyInstance;
+  const login = async (email: string) => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email, password: 'secreto123' },
+    });
+    return { authorization: `Bearer ${res.json().token}` };
+  };
+
+  beforeAll(async () => {
+    const assets = new InMemoryAssetRepository();
+    const projects = new InMemoryProjectRepository();
+    const users = new InMemoryUserRepository();
+    projects.items.set(PROJECT_ID, makeProject(PROJECT_ID));
+    users.items.set(BODEGA_ID, makeUser({ id: BODEGA_ID, role: 'bodega' }));
+    users.items.set(CLIENTE_ID, makeUser({ id: CLIENTE_ID, role: 'cliente' }));
+    app = await buildApp(
+      (sign) =>
+        createUseCases({
+          assets,
+          movements: new InMemoryMovementRepository(assets),
+          projects,
+          users,
+          hasher: fakeHasher,
+          tokens: { issue: async (p) => sign(p) },
+          ids: new SequentialIds(),
+          clock: { now: () => new Date() },
+          alertThresholds: { prolongedUseDays: 30, maintenanceDays: 7 },
+        }),
+      { jwtSecret: 'x'.repeat(32), jwtExpiresIn: '1h', corsOrigin: 'http://localhost:3000' },
+    );
+  });
+
+  afterAll(() => app.close());
+
+  it('protege las rutas con JWT', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/assets' });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('crea, escanea y mueve un activo', async () => {
+    const headers = await login('bodega@silk.test');
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assets',
+      headers,
+      payload: { type: 'andamio', name: 'Cuerpo de andamio 1.5 m' },
+    });
+    expect(created.statusCode).toBe(201);
+    const asset = created.json();
+
+    const scanned = await app.inject({
+      method: 'GET',
+      url: `/api/v1/assets/qr/${asset.code}`,
+      headers,
+    });
+    expect(scanned.json().allowedMovements).toEqual(['salida', 'envio_mantenimiento']);
+
+    const moved = await app.inject({
+      method: 'POST',
+      url: '/api/v1/movements',
+      headers,
+      payload: {
+        clientId: 'aaaaaaaa-0000-4000-8000-000000000001',
+        assetId: asset.id,
+        type: 'salida',
+        projectId: PROJECT_ID,
+        responsibleId: BODEGA_ID,
+        occurredAt: new Date().toISOString(),
+      },
+    });
+    expect(moved.statusCode).toBe(201);
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/v1/movements',
+      headers,
+      payload: {
+        clientId: 'aaaaaaaa-0000-4000-8000-000000000002',
+        assetId: asset.id,
+        type: 'retorno_mantenimiento',
+        occurredAt: new Date().toISOString(),
+      },
+    });
+    expect(invalid.statusCode).toBe(422);
+    expect(invalid.json().error.code).toBe('INVALID_TRANSITION');
+  });
+
+  it('aplica permisos por rol y valida el cuerpo', async () => {
+    const headers = await login('cliente@silk.test');
+    const forbidden = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assets',
+      headers,
+      payload: { type: 'andamio', name: 'Algo' },
+    });
+    expect(forbidden.statusCode).toBe(403);
+
+    const bodega = await login('bodega@silk.test');
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assets',
+      headers: bodega,
+      payload: { type: 'x' },
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+});

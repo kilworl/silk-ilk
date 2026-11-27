@@ -1,0 +1,103 @@
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
+import { ASSET_STATUSES, ASSET_TYPES } from '../../domain/asset/asset.js';
+import { MOVEMENT_TYPES } from '../../domain/movement/movement.js';
+import { ROLES } from '../../domain/user/user.js';
+
+const timestamps = {
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+};
+
+export const roleEnum = pgEnum('role', ROLES);
+export const assetTypeEnum = pgEnum('asset_type', ASSET_TYPES);
+export const assetStatusEnum = pgEnum('asset_status', ASSET_STATUSES);
+export const movementTypeEnum = pgEnum('movement_type', MOVEMENT_TYPES);
+
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey(),
+  name: varchar('name', { length: 120 }).notNull(),
+  email: varchar('email', { length: 160 }).notNull().unique(),
+  role: roleEnum('role').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  active: boolean('active').notNull().default(true),
+  ...timestamps,
+});
+
+export const projects = pgTable('projects', {
+  id: uuid('id').primaryKey(),
+  code: varchar('code', { length: 20 }).notNull().unique(),
+  name: varchar('name', { length: 160 }).notNull(),
+  client: varchar('client', { length: 160 }),
+  location: varchar('location', { length: 200 }),
+  active: boolean('active').notNull().default(true),
+  ...timestamps,
+});
+
+export const assetSequences = pgTable('asset_sequences', {
+  type: assetTypeEnum('type').primaryKey(),
+  value: integer('value').notNull(),
+});
+
+export const assets = pgTable(
+  'assets',
+  {
+    id: uuid('id').primaryKey(),
+    code: varchar('code', { length: 20 }).notNull().unique(),
+    type: assetTypeEnum('type').notNull(),
+    name: varchar('name', { length: 120 }).notNull(),
+    brand: varchar('brand', { length: 80 }),
+    serial: varchar('serial', { length: 80 }),
+    status: assetStatusEnum('status').notNull(),
+    currentProjectId: uuid('current_project_id').references(() => projects.id),
+    currentResponsibleId: uuid('current_responsible_id').references(() => users.id),
+    location: varchar('location', { length: 200 }),
+    expectedReturnAt: timestamp('expected_return_at', { withTimezone: true }),
+    lastMovementAt: timestamp('last_movement_at', { withTimezone: true }),
+    version: integer('version').notNull().default(0),
+    ...timestamps,
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('assets_status_idx').on(t.status),
+    index('assets_project_idx').on(t.currentProjectId),
+    index('assets_responsible_idx').on(t.currentResponsibleId),
+  ],
+);
+
+export const movements = pgTable(
+  'movements',
+  {
+    id: uuid('id').primaryKey(),
+    clientId: uuid('client_id').notNull().unique(),
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => assets.id),
+    type: movementTypeEnum('type').notNull(),
+    fromStatus: assetStatusEnum('from_status').notNull(),
+    toStatus: assetStatusEnum('to_status').notNull(),
+    fromProjectId: uuid('from_project_id').references(() => projects.id),
+    toProjectId: uuid('to_project_id').references(() => projects.id),
+    responsibleId: uuid('responsible_id').references(() => users.id),
+    performedById: uuid('performed_by_id')
+      .notNull()
+      .references(() => users.id),
+    location: varchar('location', { length: 200 }),
+    latitude: doublePrecision('latitude'),
+    longitude: doublePrecision('longitude'),
+    notes: text('notes'),
+    expectedReturnAt: timestamp('expected_return_at', { withTimezone: true }),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('movements_asset_idx').on(t.assetId, t.occurredAt)],
+);

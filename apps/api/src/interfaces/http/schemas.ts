@@ -1,0 +1,65 @@
+import { z } from 'zod';
+import { ASSET_STATUSES, ASSET_TYPES } from '../../domain/asset/asset.js';
+import { MOVEMENT_TYPES } from '../../domain/movement/movement.js';
+import { ROLES } from '../../domain/user/user.js';
+
+const optionalText = (max: number) => z.string().trim().max(max).nullish();
+
+export const LoginBody = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
+export const AssetQuery = z.object({
+  status: z.enum(ASSET_STATUSES).optional(),
+  type: z.enum(ASSET_TYPES).optional(),
+  projectId: z.string().uuid().optional(),
+  responsibleId: z.string().uuid().optional(),
+  q: z.string().max(80).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+
+export const CreateAssetBody = z.object({
+  type: z.enum(ASSET_TYPES),
+  name: z.string().min(3).max(120),
+  brand: optionalText(80),
+  serial: optionalText(80),
+  location: optionalText(200),
+});
+
+export const IdParams = z.object({ id: z.string().uuid() });
+export const QrParams = z.object({ code: z.string().min(1).max(120) });
+
+export const MovementBody = z.object({
+  clientId: z.string().uuid(),
+  assetId: z.string().uuid(),
+  type: z.enum(MOVEMENT_TYPES),
+  projectId: z.string().uuid().nullish(),
+  responsibleId: z.string().uuid().nullish(),
+  location: optionalText(200),
+  latitude: z.number().min(-90).max(90).nullish(),
+  longitude: z.number().min(-180).max(180).nullish(),
+  notes: optionalText(500),
+  expectedReturnAt: z.coerce.date().nullish(),
+  occurredAt: z.coerce.date(),
+});
+
+export const SyncBody = z.object({
+  movements: z.array(MovementBody).min(1).max(200),
+});
+
+export const CreateProjectBody = z.object({
+  code: z.string().min(2).max(20),
+  name: z.string().min(3).max(160),
+  client: optionalText(160),
+  location: optionalText(200),
+});
+
+export const UsersQuery = z.object({
+  role: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.split(',') : undefined))
+    .pipe(z.array(z.enum(ROLES)).optional()),
+});

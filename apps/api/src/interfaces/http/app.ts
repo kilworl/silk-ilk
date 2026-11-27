@@ -1,0 +1,49 @@
+import cors from '@fastify/cors';
+import jwt from '@fastify/jwt';
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import type { UseCases } from '../../container.js';
+import { registerAuth } from './plugins/auth.js';
+import { registerErrorHandler } from './plugins/error-handler.js';
+import { assetRoutes } from './routes/assets.routes.js';
+import { authRoutes } from './routes/auth.routes.js';
+import { catalogRoutes } from './routes/catalog.routes.js';
+import { movementRoutes } from './routes/movements.routes.js';
+
+export interface HttpOptions {
+  jwtSecret: string;
+  jwtExpiresIn: string;
+  corsOrigin: string;
+  logger?: FastifyServerOptions['logger'];
+}
+
+/**
+ * Construye la app HTTP. Recibe una fábrica de casos de uso para que el emisor
+ * de tokens (que depende de @fastify/jwt) se pueda inyectar sin acoplar capas.
+ */
+export const buildApp = async (
+  makeUseCases: (signToken: FastifyInstance['jwt']['sign']) => UseCases,
+  options: HttpOptions,
+): Promise<FastifyInstance> => {
+  const app = Fastify({ logger: options.logger ?? false });
+
+  await app.register(cors, { origin: options.corsOrigin.split(',').map((o) => o.trim()) });
+  await app.register(jwt, { secret: options.jwtSecret, sign: { expiresIn: options.jwtExpiresIn } });
+  registerAuth(app);
+  registerErrorHandler(app);
+
+  const useCases = makeUseCases(app.jwt.sign.bind(app.jwt));
+
+  app.get('/health', async () => ({ status: 'ok' }));
+
+  await app.register(
+    async (api) => {
+      await api.register(authRoutes(useCases));
+      await api.register(assetRoutes(useCases));
+      await api.register(movementRoutes(useCases));
+      await api.register(catalogRoutes(useCases));
+    },
+    { prefix: '/api/v1' },
+  );
+
+  return app;
+};
