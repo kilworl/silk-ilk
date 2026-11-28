@@ -2,6 +2,7 @@ import type { AlertThresholds } from './domain/alert/alert.js';
 import { toPublicUser } from './domain/user/user.js';
 import type {
   AssetRepository,
+  AuditLogRepository,
   MovementRepository,
   ProjectRepository,
   UserRepository,
@@ -13,8 +14,10 @@ import type {
   ObjectStorage,
   PasswordHasher,
   ReportRenderer,
+  SpreadsheetGateway,
   TokenIssuer,
 } from './application/ports/services.js';
+import { AuditTrail } from './application/services/audit-trail.js';
 import { CreateAssetUseCase } from './application/use-cases/create-asset.js';
 import {
   ExportAssetHistoryUseCase,
@@ -23,7 +26,12 @@ import {
 import { GetAlertsUseCase } from './application/use-cases/get-alerts.js';
 import { GetAssetHistoryUseCase } from './application/use-cases/get-asset-history.js';
 import { GetAssetUseCase } from './application/use-cases/get-asset.js';
+import {
+  GetImportTemplateUseCase,
+  ImportInventoryUseCase,
+} from './application/use-cases/import-inventory.js';
 import { ListAssetsUseCase } from './application/use-cases/list-assets.js';
+import { ListAuditLogUseCase } from './application/use-cases/list-audit-log.js';
 import { ListUsersUseCase } from './application/use-cases/list-users.js';
 import { LoginUseCase } from './application/use-cases/login.js';
 import { CreateUserUseCase, UpdateUserUseCase } from './application/use-cases/manage-users.js';
@@ -49,10 +57,13 @@ export interface Dependencies {
   storage: ObjectStorage;
   images: ImageProcessor;
   renderer: ReportRenderer;
+  spreadsheet: SpreadsheetGateway;
+  auditLog: AuditLogRepository;
 }
 
 /** Composition root: aquí (y solo aquí) se conectan casos de uso con sus adaptadores. */
 export const createUseCases = (d: Dependencies) => {
+  const audit = new AuditTrail(d.auditLog, d.ids, d.clock);
   const registerMovement = new RegisterMovementUseCase(
     d.assets,
     d.movements,
@@ -60,6 +71,7 @@ export const createUseCases = (d: Dependencies) => {
     d.users,
     d.ids,
     d.clock,
+    audit,
     d.storage,
     d.images,
   );
@@ -70,7 +82,10 @@ export const createUseCases = (d: Dependencies) => {
   });
   return {
     login: new LoginUseCase(d.users, d.hasher, d.tokens),
-    createAsset: new CreateAssetUseCase(d.assets, d.ids, d.clock),
+    createAsset: new CreateAssetUseCase(d.assets, d.ids, d.clock, audit),
+    importInventory: new ImportInventoryUseCase(d.assets, d.spreadsheet, d.ids, d.clock, audit),
+    getImportTemplate: new GetImportTemplateUseCase(d.spreadsheet),
+    listAuditLog: new ListAuditLogUseCase(d.auditLog, d.users),
     listAssets: new ListAssetsUseCase(d.assets),
     getAsset: new GetAssetUseCase(d.assets),
     getAssetHistory,
@@ -78,11 +93,11 @@ export const createUseCases = (d: Dependencies) => {
     syncMovements: new SyncMovementsUseCase(registerMovement),
     getAlerts: new GetAlertsUseCase(d.assets, d.clock, d.alertThresholds),
     listProjects: new ListProjectsUseCase(d.projects),
-    createProject: new CreateProjectUseCase(d.projects, d.ids, d.clock),
-    updateProject: new UpdateProjectUseCase(d.projects),
+    createProject: new CreateProjectUseCase(d.projects, d.ids, d.clock, audit),
+    updateProject: new UpdateProjectUseCase(d.projects, audit),
     listUsers: new ListUsersUseCase(d.users),
-    createUser: new CreateUserUseCase(d.users, d.hasher, d.ids, d.clock),
-    updateUser: new UpdateUserUseCase(d.users, d.hasher),
+    createUser: new CreateUserUseCase(d.users, d.hasher, d.ids, d.clock, audit),
+    updateUser: new UpdateUserUseCase(d.users, d.hasher, audit),
     presignUpload: new PresignUploadUseCase(d.storage, d.ids),
     exportInventory: new ExportInventoryUseCase(d.assets, d.renderer, lookups),
     exportAssetHistory: new ExportAssetHistoryUseCase(getAssetHistory, d.renderer, async () => ({

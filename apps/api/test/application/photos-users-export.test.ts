@@ -27,6 +27,7 @@ import {
   fakeRenderer,
   makeProject,
   makeUser,
+  makeAudit,
 } from '../support/in-memory.js';
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
@@ -43,6 +44,7 @@ const setup = () => {
   const clock = new FixedClock();
   const ids = new SequentialIds();
   const storage = new MemoryObjectStorage();
+  const audit = makeAudit(clock);
   projects.items.set(PROJECT_ID, makeProject(PROJECT_ID));
   users.items.set(FIELD_ID, makeUser({ id: FIELD_ID, role: 'campo' }));
   users.items.set(admin.id, makeUser({ id: admin.id, role: 'admin' }));
@@ -54,7 +56,8 @@ const setup = () => {
     clock,
     ids,
     storage,
-    createAsset: new CreateAssetUseCase(assets, ids, clock),
+    auditLog: audit.log,
+    createAsset: new CreateAssetUseCase(assets, ids, clock, audit.trail),
     register: new RegisterMovementUseCase(
       assets,
       movements,
@@ -62,14 +65,15 @@ const setup = () => {
       users,
       ids,
       clock,
+      audit.trail,
       storage,
       fakeImages,
     ),
     presign: new PresignUploadUseCase(storage, ids),
-    createUser: new CreateUserUseCase(users, fakeHasher, ids, clock),
-    updateUser: new UpdateUserUseCase(users, fakeHasher),
-    createProject: new CreateProjectUseCase(projects, ids, clock),
-    updateProject: new UpdateProjectUseCase(projects),
+    createUser: new CreateUserUseCase(users, fakeHasher, ids, clock, audit.trail),
+    updateUser: new UpdateUserUseCase(users, fakeHasher, audit.trail),
+    createProject: new CreateProjectUseCase(projects, ids, clock, audit.trail),
+    updateProject: new UpdateProjectUseCase(projects, audit.trail),
     exportInventory: new ExportInventoryUseCase(assets, fakeRenderer, async () => ({
       projects: await projects.list(),
       users: [...users.items.values()].map(({ passwordHash: _h, ...u }) => u),

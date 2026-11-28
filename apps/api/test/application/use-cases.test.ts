@@ -23,6 +23,7 @@ import {
   fakeHasher,
   makeProject,
   makeUser,
+  makeAudit,
 } from '../support/in-memory.js';
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
@@ -40,13 +41,22 @@ const setup = () => {
   const ids = new SequentialIds();
   projects.items.set(PROJECT_ID, makeProject(PROJECT_ID));
   users.items.set(FIELD_ID, makeUser({ id: FIELD_ID, role: 'campo' }));
-  const register = new RegisterMovementUseCase(assets, movements, projects, users, ids, clock);
+  const audit = makeAudit(clock);
+  const register = new RegisterMovementUseCase(
+    assets,
+    movements,
+    projects,
+    users,
+    ids,
+    clock,
+    audit.trail,
+  );
   return {
     assets,
     movements,
     users,
     clock,
-    createAsset: new CreateAssetUseCase(assets, ids, clock),
+    createAsset: new CreateAssetUseCase(assets, ids, clock, audit.trail),
     listAssets: new ListAssetsUseCase(assets),
     getAsset: new GetAssetUseCase(assets),
     history: new GetAssetHistoryUseCase(assets, movements),

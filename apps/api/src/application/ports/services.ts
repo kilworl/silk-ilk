@@ -1,3 +1,4 @@
+import type { SheetRow } from '../../domain/asset/inventory-import.js';
 import type { PhotoContentType } from '../../domain/movement/photo.js';
 export type { PhotoContentType } from '../../domain/movement/photo.js';
 import type { Role } from '../../domain/user/user.js';
@@ -83,4 +84,18 @@ export interface ExportDocument {
 export interface ReportRenderer {
   excel(doc: ExportDocument): Promise<Buffer>;
   pdf(doc: ExportDocument): Promise<Buffer>;
+}
+
+export interface SpreadsheetTemplate {
+  sheetName: string;
+  columns: { key: string; header: string; width?: number; note?: string; options?: string[] }[];
+  examples: Record<string, string>[];
+  instructions: string[];
+}
+
+/** Lectura y generación de hojas de cálculo (.xlsx). El caso de uso no conoce ExcelJS. */
+export interface SpreadsheetGateway {
+  /** Lee la primera hoja: encabezados en la fila 1, datos desde la fila 2. */
+  read(file: Buffer): Promise<{ headers: string[]; rows: SheetRow[] }>;
+  buildTemplate(template: SpreadsheetTemplate): Promise<Buffer>;
 }

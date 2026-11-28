@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ASSET_STATUSES, ASSET_TYPES } from '../../domain/asset/asset.js';
+import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '../../domain/audit/audit-entry.js';
 import { MOVEMENT_TYPES } from '../../domain/movement/movement.js';
 import { ROLES } from '../../domain/user/user.js';
 
@@ -116,4 +117,22 @@ export const AdminListQuery = z.object({
     .enum(['1', 'true', '0', 'false'])
     .optional()
     .transform((v) => v === '1' || v === 'true'),
+});
+
+const booleanFlag = z
+  .enum(['1', 'true', '0', 'false'])
+  .optional()
+  .transform((v) => v === '1' || v === 'true');
+
+export const ImportQuery = z.object({ dryRun: booleanFlag });
+
+export const AuditQuery = z.object({
+  actorId: z.string().uuid().optional(),
+  action: z.enum(AUDIT_ACTIONS).optional(),
+  entityType: z.enum(AUDIT_ENTITY_TYPES).optional(),
+  entityId: z.string().uuid().optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 });

@@ -1,7 +1,9 @@
 import { createUseCases } from './container.js';
 import { loadEnv } from './infrastructure/config/env.js';
 import { createDatabase } from './infrastructure/db/client.js';
+import { ExcelJsSpreadsheetGateway } from './infrastructure/reports/exceljs-spreadsheet-gateway.js';
 import { ExcelJsPdfKitRenderer } from './infrastructure/reports/exceljs-pdfkit-renderer.js';
+import { DrizzleAuditLogRepository } from './infrastructure/repositories/drizzle-audit-log-repository.js';
 import { DrizzleAssetRepository } from './infrastructure/repositories/drizzle-asset-repository.js';
 import { DrizzleMovementRepository } from './infrastructure/repositories/drizzle-movement-repository.js';
 import { DrizzleProjectRepository } from './infrastructure/repositories/drizzle-project-repository.js';
@@ -34,6 +36,8 @@ const app = await buildApp(
       storage,
       images: new SharpImageProcessor(),
       renderer: new ExcelJsPdfKitRenderer(),
+      spreadsheet: new ExcelJsSpreadsheetGateway(),
+      auditLog: new DrizzleAuditLogRepository(db),
     }),
   {
     jwtSecret: env.JWT_SECRET,

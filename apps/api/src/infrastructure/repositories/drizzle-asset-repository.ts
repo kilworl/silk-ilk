@@ -68,8 +68,42 @@ export class DrizzleAssetRepository implements AssetRepository {
     return row.value;
   }
 
+  async reserveSequences(type: AssetType, count: number): Promise<number> {
+    const [row] = await this.db
+      .insert(assetSequences)
+      .values({ type, value: count })
+      .onConflictDoUpdate({
+        target: assetSequences.type,
+        set: { value: sql`${assetSequences.value} + ${count}` },
+      })
+      .returning({ value: assetSequences.value });
+    if (!row) throw new Error('No se pudo reservar la secuencia del activo.');
+    return row.value - count + 1;
+  }
+
+  async findExistingSerials(serials: string[]): Promise<string[]> {
+    const wanted = [...new Set(serials.map((s) => s.trim().toUpperCase()).filter(Boolean))];
+    if (!wanted.length) return [];
+    const upper = sql<string>`upper(${assets.serial})`;
+    const rows = await this.db
+      .selectDistinct({ serial: upper })
+      .from(assets)
+      .where(inArray(upper, wanted));
+    return rows.map((r) => r.serial);
+  }
+
   async create(asset: Asset): Promise<void> {
     await this.db.insert(assets).values(asset);
+  }
+
+  async createMany(list: Asset[]): Promise<void> {
+    if (!list.length) return;
+    await this.db.transaction(async (tx) => {
+      // Lotes de 200 para no exceder el límite de parámetros de Postgres.
+      for (let i = 0; i < list.length; i += 200) {
+        await tx.insert(assets).values(list.slice(i, i + 200));
+      }
+    });
   }
 
   private buildWhere(filter: AssetFilter): SQL | undefined {

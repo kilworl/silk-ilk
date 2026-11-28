@@ -3,6 +3,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -10,7 +11,13 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { ASSET_STATUSES, ASSET_TYPES } from '../../domain/asset/asset.js';
+import {
+  AUDIT_ACTIONS,
+  AUDIT_ENTITY_TYPES,
+  type AuditSnapshot,
+} from '../../domain/audit/audit-entry.js';
 import { MOVEMENT_TYPES } from '../../domain/movement/movement.js';
 import { ROLES } from '../../domain/user/user.js';
 
@@ -22,6 +29,8 @@ export const roleEnum = pgEnum('role', ROLES);
 export const assetTypeEnum = pgEnum('asset_type', ASSET_TYPES);
 export const assetStatusEnum = pgEnum('asset_status', ASSET_STATUSES);
 export const movementTypeEnum = pgEnum('movement_type', MOVEMENT_TYPES);
+export const auditActionEnum = pgEnum('audit_action', AUDIT_ACTIONS);
+export const auditEntityEnum = pgEnum('audit_entity', AUDIT_ENTITY_TYPES);
 
 export const users = pgTable(
   'users',
@@ -81,6 +90,7 @@ export const assets = pgTable(
     index('assets_responsible_idx').on(t.currentResponsibleId),
     index('assets_type_status_idx').on(t.type, t.status),
     index('assets_updated_at_idx').on(t.updatedAt),
+    index('assets_serial_upper_idx').on(sql`upper(${t.serial})`),
   ],
 );
 
@@ -131,4 +141,27 @@ export const movementPhotos = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('movement_photos_movement_idx').on(t.movementId)],
+);
+
+/** Bitácora de auditoría append-only: quién hizo qué, sobre qué entidad, antes/después. */
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: uuid('id').primaryKey(),
+    actorId: uuid('actor_id')
+      .notNull()
+      .references(() => users.id),
+    actorRole: roleEnum('actor_role').notNull(),
+    action: auditActionEnum('action').notNull(),
+    entityType: auditEntityEnum('entity_type').notNull(),
+    entityId: uuid('entity_id').notNull(),
+    before: jsonb('before').$type<AuditSnapshot>(),
+    after: jsonb('after').$type<AuditSnapshot>(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('audit_log_occurred_at_idx').on(t.occurredAt),
+    index('audit_log_entity_idx').on(t.entityType, t.entityId, t.occurredAt),
+    index('audit_log_actor_idx').on(t.actorId, t.occurredAt),
+  ],
 );

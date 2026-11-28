@@ -1,6 +1,9 @@
+import { AuditTrail } from '../../src/application/services/audit-trail.js';
 import type {
   AssetFilter,
   AssetRepository,
+  AuditFilter,
+  AuditLogRepository,
   MovementRepository,
   Page,
   ProjectRepository,
@@ -21,6 +24,7 @@ import {
   type AssetStatus,
   type AssetType,
 } from '../../src/domain/asset/asset.js';
+import type { AuditEntry } from '../../src/domain/audit/audit-entry.js';
 import type { Movement } from '../../src/domain/movement/movement.js';
 import type { Project } from '../../src/domain/project/project.js';
 import { ConflictError } from '../../src/domain/shared/errors.js';
@@ -66,10 +70,50 @@ export class InMemoryAssetRepository implements AssetRepository {
     this.sequences.set(type, next);
     return next;
   }
+  async reserveSequences(type: AssetType, count: number) {
+    const first = (this.sequences.get(type) ?? 0) + 1;
+    this.sequences.set(type, first + count - 1);
+    return first;
+  }
+  async findExistingSerials(serials: string[]) {
+    const wanted = new Set(serials.map((s) => s.toUpperCase()));
+    return [...this.items.values()]
+      .map((a) => a.serial?.toUpperCase())
+      .filter((s): s is string => Boolean(s && wanted.has(s)));
+  }
   async create(asset: Asset) {
     this.items.set(asset.id, asset);
   }
+  async createMany(list: Asset[]) {
+    for (const asset of list) this.items.set(asset.id, asset);
+  }
 }
+
+export class InMemoryAuditLog implements AuditLogRepository {
+  readonly items: AuditEntry[] = [];
+  async append(entries: AuditEntry[]) {
+    this.items.push(...entries);
+  }
+  async list(filter: AuditFilter): Promise<Page<AuditEntry>> {
+    const all = this.items
+      .filter(
+        (e) =>
+          (!filter.actorId || e.actorId === filter.actorId) &&
+          (!filter.action || e.action === filter.action) &&
+          (!filter.entityType || e.entityType === filter.entityType) &&
+          (!filter.entityId || e.entityId === filter.entityId),
+      )
+      .reverse();
+    const offset = filter.offset ?? 0;
+    return { items: all.slice(offset, offset + (filter.limit ?? 50)), total: all.length };
+  }
+}
+
+/** Bitácora en memoria lista para inyectar en los casos de uso. */
+export const makeAudit = (clock: Clock = { now: () => new Date() }) => {
+  const log = new InMemoryAuditLog();
+  return { log, trail: new AuditTrail(log, new SequentialIds(), clock) };
+};
 
 export class InMemoryMovementRepository implements MovementRepository {
   readonly items: Movement[] = [];

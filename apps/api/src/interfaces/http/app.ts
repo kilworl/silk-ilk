@@ -6,8 +6,10 @@ import type { UseCases } from '../../container.js';
 import { registerAuth } from './plugins/auth.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { assetRoutes } from './routes/assets.routes.js';
+import { auditRoutes } from './routes/audit.routes.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { catalogRoutes } from './routes/catalog.routes.js';
+import { importRoutes } from './routes/import.routes.js';
 import { movementRoutes } from './routes/movements.routes.js';
 import { localObjectRoutes, presignRoutes } from './routes/uploads.routes.js';
 
@@ -47,6 +49,8 @@ export const buildApp = async (
     async (api) => {
       await api.register(authRoutes(useCases));
       await api.register(assetRoutes(useCases));
+      await api.register(importRoutes(useCases));
+      await api.register(auditRoutes(useCases));
       await api.register(movementRoutes(useCases));
       await api.register(catalogRoutes(useCases));
       await api.register(presignRoutes(useCases));

@@ -3,6 +3,7 @@ import type { Role } from './user.js';
 export type Permission =
   | 'asset:read'
   | 'asset:create'
+  | 'asset:import'
   | 'asset:export'
   | 'movement:create'
   | 'project:read'
@@ -10,12 +11,13 @@ export type Permission =
   | 'project:manage'
   | 'user:read'
   | 'user:manage'
-  | 'alert:read';
+  | 'alert:read'
+  | 'audit:read';
 
 /**
  * Matriz de permisos por rol (MVP).
- * - admin: todo.
- * - bodega: inventario, etiquetas y movimientos.
+ * - admin: todo, incluida la bitácora de auditoría.
+ * - bodega: inventario (también carga masiva), etiquetas y movimientos.
  * - campo: consulta y registra movimientos desde obra.
  * - cliente: solo lectura de lo que ocurre en sus proyectos.
  */
@@ -23,6 +25,7 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: [
     'asset:read',
     'asset:create',
+    'asset:import',
     'asset:export',
     'movement:create',
     'project:read',
@@ -31,10 +34,12 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     'user:read',
     'user:manage',
     'alert:read',
+    'audit:read',
   ],
   bodega: [
     'asset:read',
     'asset:create',
+    'asset:import',
     'asset:export',
     'movement:create',
     'project:read',

@@ -14,11 +14,15 @@ import {
   fakeRenderer,
   makeProject,
   makeUser,
+  InMemoryAuditLog,
 } from '../support/in-memory.js';
+import { ExcelJsSpreadsheetGateway } from '../../src/infrastructure/reports/exceljs-spreadsheet-gateway.js';
 
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111';
 const BODEGA_ID = '33333333-3333-4333-8333-333333333333';
 const CLIENTE_ID = '44444444-4444-4444-8444-444444444444';
+const ADMIN_ID = '55555555-5555-4555-8555-555555555555';
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 describe('API HTTP (in-memory)', () => {
   let app: FastifyInstance;
@@ -38,6 +42,7 @@ describe('API HTTP (in-memory)', () => {
     projects.items.set(PROJECT_ID, makeProject(PROJECT_ID));
     users.items.set(BODEGA_ID, makeUser({ id: BODEGA_ID, role: 'bodega' }));
     users.items.set(CLIENTE_ID, makeUser({ id: CLIENTE_ID, role: 'cliente' }));
+    users.items.set(ADMIN_ID, makeUser({ id: ADMIN_ID, role: 'admin' }));
     app = await buildApp(
       (sign) =>
         createUseCases({
@@ -53,6 +58,8 @@ describe('API HTTP (in-memory)', () => {
           storage: new MemoryObjectStorage(),
           images: fakeImages,
           renderer: fakeRenderer,
+          spreadsheet: new ExcelJsSpreadsheetGateway(),
+          auditLog: new InMemoryAuditLog(),
         }),
       { jwtSecret: 'x'.repeat(32), jwtExpiresIn: '1h', corsOrigin: 'http://localhost:3000' },
     );
@@ -131,5 +138,74 @@ describe('API HTTP (in-memory)', () => {
       payload: { type: 'x' },
     });
     expect(bad.statusCode).toBe(400);
+  });
+
+  it('descarga la plantilla, importa el Excel y lo consulta en la bitácora', async () => {
+    const bodega = await login('bodega@silk.test');
+    const template = await app.inject({
+      method: 'GET',
+      url: '/api/v1/assets/import/template',
+      headers: bodega,
+    });
+    expect(template.statusCode).toBe(200);
+    expect(template.headers['content-type']).toContain(XLSX);
+
+    const preview = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assets/import?dryRun=true',
+      headers: { ...bodega, 'content-type': XLSX },
+      payload: template.rawPayload,
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json()).toMatchObject({ dryRun: true, validRows: 3, errors: [] });
+
+    const imported = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assets/import',
+      headers: { ...bodega, 'content-type': XLSX },
+      payload: template.rawPayload,
+    });
+    expect(imported.statusCode).toBe(201);
+    expect(imported.json().created).toHaveLength(3);
+
+    const again = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assets/import',
+      headers: { ...bodega, 'content-type': XLSX },
+      payload: template.rawPayload,
+    });
+    expect(again.statusCode).toBe(422);
+    expect(again.json().errors[0]).toMatchObject({ column: 'serial' });
+
+    const forbidden = await app.inject({
+      method: 'GET',
+      url: '/api/v1/audit-log',
+      headers: bodega,
+    });
+    expect(forbidden.statusCode).toBe(403);
+
+    const admin = await login('admin@silk.test');
+    const audit = await app.inject({
+      method: 'GET',
+      url: '/api/v1/audit-log?action=asset.import&limit=10',
+      headers: admin,
+    });
+    expect(audit.statusCode).toBe(200);
+    expect(audit.json().total).toBe(3);
+    expect(audit.json().items[0]).toMatchObject({
+      actorName: 'Usuario bodega',
+      entityType: 'asset',
+    });
+  });
+
+  it('rechaza la importación sin archivo', async () => {
+    const bodega = await login('bodega@silk.test');
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/assets/import',
+      headers: { ...bodega, 'content-type': XLSX },
+      payload: Buffer.alloc(0),
+    });
+    expect(res.statusCode).toBe(400);
   });
 });

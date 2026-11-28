@@ -1,4 +1,5 @@
 import type { Asset, AssetStatus, AssetType } from '../../domain/asset/asset.js';
+import type { AuditAction, AuditEntityType, AuditEntry } from '../../domain/audit/audit-entry.js';
 import type { Movement } from '../../domain/movement/movement.js';
 import type { MovementPhoto } from '../../domain/movement/photo.js';
 import type { Project } from '../../domain/project/project.js';
@@ -28,7 +29,13 @@ export interface AssetRepository {
   countByStatus(): Promise<Record<AssetStatus, number>>;
   /** Reserva el siguiente número de secuencia para el tipo (atómico). */
   nextSequence(type: AssetType): Promise<number>;
+  /** Reserva `count` números consecutivos y devuelve el primero (atómico). */
+  reserveSequences(type: AssetType, count: number): Promise<number>;
+  /** Devuelve, en mayúsculas, cuáles de los seriales dados ya están registrados. */
+  findExistingSerials(serials: string[]): Promise<string[]>;
   create(asset: Asset): Promise<void>;
+  /** Inserta varios activos en una sola transacción (todo o nada). */
+  createMany(assets: Asset[]): Promise<void>;
 }
 
 export interface HistoryQuery {
@@ -65,4 +72,21 @@ export interface UserRepository {
   list(options?: { roles?: Role[]; includeInactive?: boolean }): Promise<User[]>;
   create(user: User): Promise<void>;
   update(user: User): Promise<void>;
+}
+
+export interface AuditFilter {
+  actorId?: string;
+  action?: AuditAction;
+  entityType?: AuditEntityType;
+  entityId?: string;
+  from?: Date;
+  to?: Date;
+  limit?: number;
+  offset?: number;
+}
+
+/** Bitácora de solo escritura (append-only): no expone update ni delete a propósito. */
+export interface AuditLogRepository {
+  append(entries: AuditEntry[]): Promise<void>;
+  list(filter: AuditFilter): Promise<Page<AuditEntry>>;
 }

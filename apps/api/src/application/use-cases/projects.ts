@@ -8,6 +8,7 @@ import {
 import { ConflictError, NotFoundError } from '../../domain/shared/errors.js';
 import type { ProjectRepository } from '../ports/repositories.js';
 import type { Actor, Clock, IdGenerator } from '../ports/services.js';
+import type { AuditTrail } from '../services/audit-trail.js';
 import { authorize } from './authorize.js';
 
 export class ListProjectsUseCase {
@@ -25,6 +26,7 @@ export class CreateProjectUseCase {
     private readonly projects: ProjectRepository,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    private readonly audit: AuditTrail,
   ) {}
 
   async execute(actor: Actor, props: NewProjectProps): Promise<Project> {
@@ -34,12 +36,21 @@ export class CreateProjectUseCase {
       throw new ConflictError(`Ya existe un proyecto con código ${project.code}.`);
     }
     await this.projects.create(project);
+    await this.audit.record(actor, {
+      action: 'project.create',
+      entityType: 'project',
+      entityId: project.id,
+      after: project,
+    });
     return project;
   }
 }
 
 export class UpdateProjectUseCase {
-  constructor(private readonly projects: ProjectRepository) {}
+  constructor(
+    private readonly projects: ProjectRepository,
+    private readonly audit: AuditTrail,
+  ) {}
 
   async execute(actor: Actor, id: string, patch: ProjectPatch): Promise<Project> {
     authorize(actor, 'project:manage');
@@ -47,6 +58,13 @@ export class UpdateProjectUseCase {
     if (!current) throw new NotFoundError('Proyecto no encontrado.');
     const updated = applyProjectPatch(current, patch);
     await this.projects.update(updated);
+    await this.audit.record(actor, {
+      action: 'project.update',
+      entityType: 'project',
+      entityId: id,
+      before: current,
+      after: updated,
+    });
     return updated;
   }
 }

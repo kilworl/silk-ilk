@@ -9,6 +9,7 @@ import {
 } from '../../domain/user/user.js';
 import type { UserRepository } from '../ports/repositories.js';
 import type { Actor, Clock, IdGenerator, PasswordHasher } from '../ports/services.js';
+import type { AuditTrail } from '../services/audit-trail.js';
 import { authorize } from './authorize.js';
 
 export class CreateUserUseCase {
@@ -17,6 +18,7 @@ export class CreateUserUseCase {
     private readonly hasher: PasswordHasher,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    private readonly audit: AuditTrail,
   ) {}
 
   async execute(actor: Actor, props: NewUserProps): Promise<PublicUser> {
@@ -32,7 +34,14 @@ export class CreateUserUseCase {
       this.clock.now(),
     );
     await this.users.create(user);
-    return toPublicUser(user);
+    const created = toPublicUser(user);
+    await this.audit.record(actor, {
+      action: 'user.create',
+      entityType: 'user',
+      entityId: user.id,
+      after: created,
+    });
+    return created;
   }
 }
 
@@ -40,6 +49,7 @@ export class UpdateUserUseCase {
   constructor(
     private readonly users: UserRepository,
     private readonly hasher: PasswordHasher,
+    private readonly audit: AuditTrail,
   ) {}
 
   async execute(actor: Actor, id: string, patch: UserPatch): Promise<PublicUser> {
@@ -55,6 +65,15 @@ export class UpdateUserUseCase {
     const passwordHash = patch.password ? await this.hasher.hash(patch.password) : undefined;
     const updated = applyUserPatch(current, patch, passwordHash);
     await this.users.update(updated);
-    return toPublicUser(updated);
+    const result = toPublicUser(updated);
+    await this.audit.record(actor, {
+      action: 'user.update',
+      entityType: 'user',
+      entityId: id,
+      before: toPublicUser(current),
+      // El hash nunca se guarda; solo se deja constancia de que hubo cambio de clave.
+      after: { ...result, ...(patch.password ? { passwordChanged: true } : {}) },
+    });
+    return result;
   }
 }

@@ -18,6 +18,7 @@ import type {
   ObjectStorage,
 } from '../ports/services.js';
 import { resolvePhotos } from './attach-photos.js';
+import type { AuditTrail } from '../services/audit-trail.js';
 import { authorize } from './authorize.js';
 
 export interface RegisterMovementInput extends MovementRequest {
@@ -39,6 +40,7 @@ export class RegisterMovementUseCase {
     private readonly users: UserRepository,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    private readonly audit: AuditTrail,
     private readonly storage?: ObjectStorage,
     private readonly images?: ImageProcessor,
   ) {}
@@ -84,6 +86,22 @@ export class RegisterMovementUseCase {
 
     const movement = { ...planned.movement, photos };
     await this.movements.record(movement, planned.asset, asset.version, photos);
+    // Un movimiento cambia dos cosas: crea el registro y muta el estado del activo.
+    await this.audit.recordMany(actor, [
+      {
+        action: 'movement.create',
+        entityType: 'movement',
+        entityId: movement.id,
+        after: { ...movement, photos: photos.map((p) => p.id) },
+      },
+      {
+        action: 'movement.create',
+        entityType: 'asset',
+        entityId: asset.id,
+        before: asset,
+        after: planned.asset,
+      },
+    ]);
     return { movement, duplicate: false };
   }
 }
