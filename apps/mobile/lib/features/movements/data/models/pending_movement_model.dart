@@ -16,10 +16,16 @@ abstract final class PendingMovementModel {
     'longitude': m.longitude,
     'notes': m.notes,
     'occurredAt': m.occurredAt.toUtc().toIso8601String(),
+    'photoKeys': m.photoKeys,
   };
 
-  static String encode(PendingMovement m) =>
-      jsonEncode({...toApi(m), 'assetCode': m.assetCode, 'status': m.status.name, 'error': m.error});
+  static String encode(PendingMovement m) => jsonEncode({
+    ...toApi(m),
+    'assetCode': m.assetCode,
+    'status': m.status.name,
+    'error': m.error,
+    'localPhotoPaths': m.localPhotoPaths,
+  });
 
   static PendingMovement decode(String raw) {
     final j = jsonDecode(raw) as Map<String, dynamic>;
@@ -35,6 +41,8 @@ abstract final class PendingMovementModel {
       latitude: (j['latitude'] as num?)?.toDouble(),
       longitude: (j['longitude'] as num?)?.toDouble(),
       notes: j['notes'] as String?,
+      localPhotoPaths: ((j['localPhotoPaths'] as List<dynamic>?) ?? const []).cast<String>(),
+      photoKeys: ((j['photoKeys'] as List<dynamic>?) ?? const []).cast<String>(),
       status: PendingStatus.values.byName(j['status'] as String),
       error: j['error'] as String?,
     );

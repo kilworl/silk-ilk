@@ -15,6 +15,7 @@ class RegisterMovementParams {
     this.responsibleId,
     this.location,
     this.notes,
+    this.photoPaths = const [],
   });
 
   final Asset asset;
@@ -23,6 +24,7 @@ class RegisterMovementParams {
   final String? responsibleId;
   final String? location;
   final String? notes;
+  final List<String> photoPaths;
 }
 
 /// Caso de uso principal en campo: escanear → confirmar → guardar.
@@ -59,6 +61,7 @@ class RegisterMovement {
       latitude: gps?.latitude,
       longitude: gps?.longitude,
       notes: _clean(p.notes),
+      localPhotoPaths: p.photoPaths,
     );
 
     final outcome = await _movements.submit(movement);

@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +11,7 @@ import '../../../assets/presentation/controllers/asset_providers.dart';
 import '../../../catalog/domain/entities/catalog.dart';
 import '../../../catalog/presentation/controllers/catalog_providers.dart';
 import '../../domain/entities/pending_movement.dart';
+import '../../data/datasources/photo_compressor.dart';
 import '../../domain/usecases/register_movement.dart';
 import '../controllers/movement_providers.dart';
 
@@ -55,6 +59,7 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
   late String? _responsibleId = widget.asset.currentResponsibleId;
   final _location = TextEditingController();
   final _notes = TextEditingController();
+  final _photos = <String>[];
   bool _saving = false;
 
   @override
@@ -78,6 +83,7 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
               responsibleId: _responsibleId,
               location: _location.text,
               notes: _notes.text,
+              photoPaths: _photos,
             ),
           );
       ref
@@ -99,6 +105,13 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
       messenger.showSnackBar(SnackBar(content: Text('$e')));
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _addPhoto(ImageSource source) async {
+    final picked = await ImagePicker().pickImage(source: source, imageQuality: 85);
+    if (picked == null) return;
+    final stored = await const PhotoCompressor().persist(picked.path);
+    if (mounted) setState(() => _photos.add(stored));
   }
 
   @override
@@ -145,6 +158,40 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
         const Text(
           'Se guardan automáticamente la fecha, la hora, tu usuario y la ubicación GPS.',
           style: TextStyle(color: Colors.black54),
+        ),
+        const SizedBox(height: 16),
+        Text('Evidencias (hasta 5 fotos)', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final path in _photos)
+              Stack(
+                children: [
+                  Image.file(File(path), width: 72, height: 72, fit: BoxFit.cover),
+                  Positioned(
+                    right: 0,
+                    child: IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() => _photos.remove(path)),
+                    ),
+                  ),
+                ],
+              ),
+            if (_photos.length < 5) ...[
+              OutlinedButton.icon(
+                onPressed: () => _addPhoto(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera),
+                label: const Text('Cámara'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _addPhoto(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library),
+                label: const Text('Galería'),
+              ),
+            ],
+          ],
         ),
         const SizedBox(height: 24),
         FilledButton(

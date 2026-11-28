@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/core_providers.dart';
 import '../../../assets/presentation/controllers/asset_providers.dart';
+import '../../data/datasources/evidence_uploader_impl.dart';
 import '../../data/datasources/movement_remote_data_source.dart';
 import '../../data/datasources/pending_movements_local_data_source.dart';
 import '../../data/repositories/movement_repository_impl.dart';
@@ -16,6 +17,7 @@ final movementRepositoryProvider = Provider<MovementRepository>(
   (ref) => MovementRepositoryImpl(
     remote: HttpMovementRemoteDataSource(ref.watch(apiClientProvider)),
     local: PendingMovementsLocalDataSource(ref.watch(pendingMovementsStoreProvider)),
+    uploader: HttpEvidenceUploader(ref.watch(apiClientProvider)),
   ),
 );
 
