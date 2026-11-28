@@ -10,18 +10,22 @@ proyecto y quién responde por él.
 
 ## Qué incluye este MVP
 
-| Módulo                         | Estado | Detalle                                                                                                  |
-| ------------------------------ | :----: | -------------------------------------------------------------------------------------------------------- |
-| Registro de activos            |   ✅   | Código único por tipo (`AND-000001`), marca, serial, ubicación. Alta desde el panel web.                 |
-| Etiquetas QR                   |   ✅   | QR `silk://asset/<código>` en la ficha y en impresión por lote desde el navegador.                       |
-| Escaneo en campo               |   ✅   | App Flutter con `mobile_scanner`, linterna y entrada manual si la etiqueta está dañada.                  |
-| Movimientos                    |   ✅   | Salida a obra, traslado, devolución, envío y retorno de mantenimiento. Máquina de estados en el dominio. |
-| Trazabilidad                   |   ✅   | Fecha/hora, usuario, proyecto, responsable, ubicación y GPS por movimiento. Línea de tiempo por activo.  |
-| Inventario en línea            |   ✅   | Filtros por estado, tipo, proyecto y búsqueda libre (web y móvil).                                       |
-| Alertas                        |   ✅   | Sin devolver (fecha pactada vencida), uso prolongado y mantenimiento prolongado, más resumen por estado. |
-| Modo sin conexión              |   ✅   | Cola persistente idempotente y sincronización automática al recuperar señal.                             |
-| Usuarios y roles               |   ✅   | JWT con roles `admin`, `bodega`, `campo`, `cliente` y matriz de permisos.                                |
-| Fotos, Excel/PDF, carga masiva |   🔜   | Siguiente iteración (ver [Hoja de ruta](#hoja-de-ruta)).                                                 |
+| Módulo                          | Estado | Detalle                                                                                                  |
+| ------------------------------- | :----: | -------------------------------------------------------------------------------------------------------- |
+| Registro de activos             |   ✅   | Código único por tipo (`AND-000001`), marca, serial, ubicación. Alta desde el panel web.                 |
+| Etiquetas QR                    |   ✅   | QR `silk://asset/<código>` en la ficha y en impresión por lote desde el navegador.                       |
+| Escaneo en campo                |   ✅   | App Flutter con `mobile_scanner`, linterna y entrada manual si la etiqueta está dañada.                  |
+| Movimientos                     |   ✅   | Salida a obra, traslado, devolución, envío y retorno de mantenimiento. Máquina de estados en el dominio. |
+| Trazabilidad                    |   ✅   | Fecha/hora, usuario, proyecto, responsable, ubicación y GPS por movimiento. Línea de tiempo por activo.  |
+| Inventario en línea             |   ✅   | Filtros por estado, tipo, proyecto y búsqueda libre (web y móvil).                                       |
+| Alertas                         |   ✅   | Sin devolver (fecha pactada vencida), uso prolongado y mantenimiento prolongado, más resumen por estado. |
+| Modo sin conexión               |   ✅   | Cola persistente idempotente y sincronización automática al recuperar señal.                             |
+| Usuarios y roles                |   ✅   | JWT con roles `admin`, `bodega`, `campo`, `cliente` y matriz de permisos.                                |
+| Evidencias fotográficas         |   ✅   | Subida directa a almacenamiento (disco local o S3) con URL prefirmada. Miniaturas y cola offline.        |
+| Exportación Excel/PDF           |   ✅   | Inventario e historial por activo desde la API y el panel web.                                           |
+| Movimientos desde la web        |   ✅   | El panel registra salidas, traslados, devoluciones y mantenimiento, con fotos.                           |
+| Gestión de usuarios y proyectos |   ✅   | Alta, edición y desactivación desde el panel (rol admin).                                                |
+| Carga masiva desde Excel        |   🔜   | Pendiente (ver [Hoja de ruta](#hoja-de-ruta)).                                                           |
 
 ## Arquitectura
 
@@ -38,10 +42,14 @@ flowchart LR
   subgraph Nube
     A["⚙️ API REST<br/>Fastify · TypeScript"]
     D[("PostgreSQL")]
+    S[("Object storage<br/>disco local / S3")]
     A -- Drizzle ORM --> D
+    A -- "claves, no binarios" --> S
   end
   M -- "HTTPS + JWT<br/>/movements/sync" --> A
+  M -. "PUT prefirmado" .-> S
   W -- "HTTPS + JWT<br/>(server-side)" --> A
+  W -. "PUT prefirmado" .-> S
 ```
 
 Cada app sigue **Clean Architecture** con dependencias apuntando hacia el dominio:
@@ -94,7 +102,8 @@ docker compose up -d postgres
 npm install
 
 # 3. API
-cp apps/api/.env.example apps/api/.env   # ajusta JWT_SECRET y SEED_DEFAULT_PASSWORD
+cp apps/api/.env.example apps/api/.env   # ajusta JWT_SECRET, SEED_DEFAULT_PASSWORD y PUBLIC_URL
+# STORAGE_DRIVER=local (por defecto) o s3. Las fotos no se guardan en Postgres.
 npm run db:migrate -w @silk/api
 npm run db:seed -w @silk/api             # usuarios demo *@silk.local y 2 proyectos
 npm run dev -w @silk/api                 # http://localhost:3333
@@ -116,20 +125,26 @@ Usuarios demo (contraseña = `SEED_DEFAULT_PASSWORD` de tu `.env`): `admin@silk.
 
 Base: `/api/v1` · Autenticación: `Authorization: Bearer <token>`
 
-| Método | Ruta                           | Roles                | Descripción                                                                        |
-| ------ | ------------------------------ | -------------------- | ---------------------------------------------------------------------------------- |
-| POST   | `/auth/login`                  | público              | Devuelve token JWT y usuario                                                       |
-| GET    | `/auth/me`                     | todos                | Usuario de la sesión                                                               |
-| GET    | `/assets`                      | todos                | Inventario: `status`, `type`, `projectId`, `responsibleId`, `q`, `limit`, `offset` |
-| POST   | `/assets`                      | admin, bodega        | Alta de activo (genera código y QR)                                                |
-| GET    | `/assets/:id`                  | todos                | Ficha + movimientos permitidos                                                     |
-| GET    | `/assets/qr/:code`             | todos                | Resuelve el contenido escaneado de un QR                                           |
-| GET    | `/assets/:id/movements`        | todos                | Historial (trazabilidad)                                                           |
-| POST   | `/movements`                   | admin, bodega, campo | Registra un movimiento (idempotente por `clientId`)                                |
-| POST   | `/movements/sync`              | admin, bodega, campo | Sincroniza en lote la cola offline                                                 |
-| GET    | `/projects` · POST `/projects` | todos · admin        | Proyectos                                                                          |
-| GET    | `/users`                       | admin, bodega, campo | Responsables asignables                                                            |
-| GET    | `/alerts`                      | admin, bodega        | Alertas + resumen por estado                                                       |
+| Método  | Ruta                           | Roles                | Descripción                                                                        |
+| ------- | ------------------------------ | -------------------- | ---------------------------------------------------------------------------------- |
+| POST    | `/auth/login`                  | público              | Devuelve token JWT y usuario                                                       |
+| GET     | `/auth/me`                     | todos                | Usuario de la sesión                                                               |
+| GET     | `/assets`                      | todos                | Inventario: `status`, `type`, `projectId`, `responsibleId`, `q`, `limit`, `offset` |
+| POST    | `/assets`                      | admin, bodega        | Alta de activo (genera código y QR)                                                |
+| GET     | `/assets/:id`                  | todos                | Ficha + movimientos permitidos                                                     |
+| GET     | `/assets/qr/:code`             | todos                | Resuelve el contenido escaneado de un QR                                           |
+| GET     | `/assets/:id/movements`        | todos                | Historial paginado, con URLs firmadas de evidencias                                |
+| GET     | `/assets/export`               | todos salvo campo    | Inventario en Excel (`xlsx`) o PDF                                                 |
+| GET     | `/assets/:id/movements/export` | todos salvo campo    | Historial del activo en Excel o PDF                                                |
+| POST    | `/uploads/presign`             | admin, bodega, campo | URL prefirmada para subir una foto (máx. 8 MB, JPEG/PNG/WebP)                      |
+| PUT/GET | `/uploads/object`              | firma HMAC           | Adaptador local (dev). En S3 el cliente habla con el bucket                        |
+| POST    | `/movements`                   | admin, bodega, campo | Registra un movimiento (idempotente por `clientId`, `photoKeys` opcionales)        |
+| POST    | `/movements/sync`              | admin, bodega, campo | Sincroniza en lote la cola offline                                                 |
+| GET     | `/projects` · POST `/projects` | todos · admin        | Listar y crear proyectos                                                           |
+| PATCH   | `/projects/:id`                | admin                | Editar o desactivar un proyecto                                                    |
+| GET     | `/users`                       | admin, bodega, campo | Responsables asignables (`includeInactive` solo admin)                             |
+| POST    | `/users` · PATCH `/users/:id`  | admin                | Alta, cambio de rol/clave o desactivación                                          |
+| GET     | `/alerts`                      | admin, bodega        | Alertas + resumen por estado                                                       |
 
 Errores con forma uniforme: `{ "error": { "code": "INVALID_TRANSITION", "message": "..." } }`
 (`400` validación, `401`, `403`, `404`, `409` conflicto, `422` transición inválida).
@@ -153,13 +168,11 @@ cd apps/mobile && flutter analyze && flutter test
 ## Decisiones de arquitectura
 
 Ver [`docs/adr`](docs/adr/README.md): monorepo, Clean Architecture, stack de la API, sincronización offline,
-Riverpod y formato de QR.
+Riverpod, formato de QR y almacenamiento de evidencias.
 
 ## Hoja de ruta
 
-- Fotos y evidencias por movimiento (almacenamiento S3 compatible, subida diferida offline).
-- Exportación de reportes a Excel/PDF y carga masiva de inventario desde Excel.
-- Registro de movimientos y gestión de usuarios/proyectos desde el panel web.
+- Carga masiva de inventario desde Excel.
 - Refresh tokens, auditoría de operaciones y documentación OpenAPI.
 - Despliegue (contenedores + Postgres administrado) y distribución de la app (Play Store / TestFlight).
 - Siguientes módulos SILK: proyectos y tareas de campo, área de clientes, tableros e indicadores.
