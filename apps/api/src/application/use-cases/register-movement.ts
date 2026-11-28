@@ -10,11 +10,19 @@ import type {
   ProjectRepository,
   UserRepository,
 } from '../ports/repositories.js';
-import type { Actor, Clock, IdGenerator } from '../ports/services.js';
+import type {
+  Actor,
+  Clock,
+  IdGenerator,
+  ImageProcessor,
+  ObjectStorage,
+} from '../ports/services.js';
+import { resolvePhotos } from './attach-photos.js';
 import { authorize } from './authorize.js';
 
 export interface RegisterMovementInput extends MovementRequest {
   assetId: string;
+  photoKeys?: string[];
 }
 
 export interface RegisterMovementResult {
@@ -31,6 +39,8 @@ export class RegisterMovementUseCase {
     private readonly users: UserRepository,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    private readonly storage?: ObjectStorage,
+    private readonly images?: ImageProcessor,
   ) {}
 
   async execute(actor: Actor, input: RegisterMovementInput): Promise<RegisterMovementResult> {
@@ -59,7 +69,21 @@ export class RegisterMovementUseCase {
       { movementId: this.ids.next(), performedById: actor.id },
       this.clock.now(),
     );
-    await this.movements.record(planned.movement, planned.asset, asset.version);
-    return { movement: planned.movement, duplicate: false };
+
+    const photos =
+      input.photoKeys?.length && this.storage && this.images
+        ? await resolvePhotos(input.photoKeys, planned.movement.id, actor.id, {
+            storage: this.storage,
+            images: this.images,
+            ids: this.ids,
+          })
+        : [];
+    if (input.photoKeys?.length && (!this.storage || !this.images)) {
+      throw new ValidationError('El almacenamiento de evidencias no está configurado.');
+    }
+
+    const movement = { ...planned.movement, photos };
+    await this.movements.record(movement, planned.asset, asset.version, photos);
+    return { movement, duplicate: false };
   }
 }

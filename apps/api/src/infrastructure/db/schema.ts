@@ -23,25 +23,33 @@ export const assetTypeEnum = pgEnum('asset_type', ASSET_TYPES);
 export const assetStatusEnum = pgEnum('asset_status', ASSET_STATUSES);
 export const movementTypeEnum = pgEnum('movement_type', MOVEMENT_TYPES);
 
-export const users = pgTable('users', {
-  id: uuid('id').primaryKey(),
-  name: varchar('name', { length: 120 }).notNull(),
-  email: varchar('email', { length: 160 }).notNull().unique(),
-  role: roleEnum('role').notNull(),
-  passwordHash: text('password_hash').notNull(),
-  active: boolean('active').notNull().default(true),
-  ...timestamps,
-});
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey(),
+    name: varchar('name', { length: 120 }).notNull(),
+    email: varchar('email', { length: 160 }).notNull().unique(),
+    role: roleEnum('role').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    active: boolean('active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index('users_role_active_idx').on(t.role, t.active)],
+);
 
-export const projects = pgTable('projects', {
-  id: uuid('id').primaryKey(),
-  code: varchar('code', { length: 20 }).notNull().unique(),
-  name: varchar('name', { length: 160 }).notNull(),
-  client: varchar('client', { length: 160 }),
-  location: varchar('location', { length: 200 }),
-  active: boolean('active').notNull().default(true),
-  ...timestamps,
-});
+export const projects = pgTable(
+  'projects',
+  {
+    id: uuid('id').primaryKey(),
+    code: varchar('code', { length: 20 }).notNull().unique(),
+    name: varchar('name', { length: 160 }).notNull(),
+    client: varchar('client', { length: 160 }),
+    location: varchar('location', { length: 200 }),
+    active: boolean('active').notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index('projects_active_idx').on(t.active)],
+);
 
 export const assetSequences = pgTable('asset_sequences', {
   type: assetTypeEnum('type').primaryKey(),
@@ -71,6 +79,8 @@ export const assets = pgTable(
     index('assets_status_idx').on(t.status),
     index('assets_project_idx').on(t.currentProjectId),
     index('assets_responsible_idx').on(t.currentResponsibleId),
+    index('assets_type_status_idx').on(t.type, t.status),
+    index('assets_updated_at_idx').on(t.updatedAt),
   ],
 );
 
@@ -99,5 +109,26 @@ export const movements = pgTable(
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('movements_asset_idx').on(t.assetId, t.occurredAt)],
+  (t) => [
+    index('movements_asset_idx').on(t.assetId, t.occurredAt),
+    index('movements_occurred_at_idx').on(t.occurredAt),
+    index('movements_type_idx').on(t.type),
+    index('movements_performed_by_idx').on(t.performedById),
+  ],
+);
+
+export const movementPhotos = pgTable(
+  'movement_photos',
+  {
+    id: uuid('id').primaryKey(),
+    movementId: uuid('movement_id')
+      .notNull()
+      .references(() => movements.id),
+    objectKey: varchar('object_key', { length: 240 }).notNull(),
+    thumbKey: varchar('thumb_key', { length: 240 }).notNull(),
+    contentType: varchar('content_type', { length: 40 }).notNull(),
+    byteSize: integer('byte_size').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('movement_photos_movement_idx').on(t.movementId)],
 );

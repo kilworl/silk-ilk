@@ -34,3 +34,23 @@ export const createProject = (id: string, props: NewProjectProps, now: Date): Pr
     createdAt: now,
   };
 };
+
+export interface ProjectPatch {
+  name?: string;
+  client?: string | null;
+  location?: string | null;
+  active?: boolean;
+}
+
+export const applyProjectPatch = (project: Project, patch: ProjectPatch): Project => {
+  const name = patch.name?.trim();
+  if (name !== undefined && name.length < 3)
+    throw new ValidationError('El nombre del proyecto es muy corto.');
+  return {
+    ...project,
+    name: name ?? project.name,
+    client: patch.client !== undefined ? patch.client?.trim() || null : project.client,
+    location: patch.location !== undefined ? patch.location?.trim() || null : project.location,
+    active: patch.active ?? project.active,
+  };
+};

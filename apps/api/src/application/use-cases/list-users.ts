@@ -6,9 +6,16 @@ import { authorize } from './authorize.js';
 export class ListUsersUseCase {
   constructor(private readonly users: UserRepository) {}
 
-  async execute(actor: Actor, roles?: Role[]): Promise<PublicUser[]> {
+  async execute(
+    actor: Actor,
+    options: { roles?: Role[]; includeInactive?: boolean } = {},
+  ): Promise<PublicUser[]> {
     authorize(actor, 'user:read');
-    const users = await this.users.list({ roles });
-    return users.filter((u) => u.active).map(toPublicUser);
+    if (options.includeInactive) authorize(actor, 'user:manage');
+    const users = await this.users.list({
+      roles: options.roles,
+      includeInactive: options.includeInactive,
+    });
+    return users.filter((u) => options.includeInactive || u.active).map(toPublicUser);
   }
 }

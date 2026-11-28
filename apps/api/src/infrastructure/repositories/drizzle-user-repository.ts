@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { UserRepository } from '../../application/ports/repositories.js';
 import type { Role, User } from '../../domain/user/user.js';
 import type { Database } from '../db/client.js';
@@ -17,11 +17,24 @@ export class DrizzleUserRepository implements UserRepository {
     return row ?? null;
   }
 
-  list(options: { roles?: Role[] } = {}): Promise<User[]> {
+  list(options: { roles?: Role[]; includeInactive?: boolean } = {}): Promise<User[]> {
+    const conditions = [
+      options.roles?.length ? inArray(users.role, options.roles) : undefined,
+      options.includeInactive ? undefined : eq(users.active, true),
+    ].filter(Boolean);
     return this.db
       .select()
       .from(users)
-      .where(options.roles?.length ? inArray(users.role, options.roles) : undefined)
+      .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(asc(users.name));
+  }
+
+  async create(user: User): Promise<void> {
+    await this.db.insert(users).values(user);
+  }
+
+  async update(user: User): Promise<void> {
+    const { id, createdAt: _createdAt, ...changes } = user;
+    await this.db.update(users).set(changes).where(eq(users.id, id));
   }
 }

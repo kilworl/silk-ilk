@@ -1,4 +1,5 @@
 import type { Asset, AssetStatus } from '../asset/asset.js';
+import type { MovementPhoto } from './photo.js';
 import { ConflictError, InvalidTransitionError, ValidationError } from '../shared/errors.js';
 
 export const MOVEMENT_TYPES = [
@@ -31,6 +32,7 @@ export interface Movement {
   occurredAt: Date;
   /** Momento en que el servidor lo registró. */
   recordedAt: Date;
+  photos: MovementPhoto[];
 }
 
 export interface MovementRequest {
@@ -142,6 +144,7 @@ export const planMovement = (
         : null,
     occurredAt: request.occurredAt,
     recordedAt: now,
+    photos: [],
   };
 
   const updated: Asset = {

@@ -1,4 +1,5 @@
 import type { AlertThresholds } from './domain/alert/alert.js';
+import { toPublicUser } from './domain/user/user.js';
 import type {
   AssetRepository,
   MovementRepository,
@@ -8,17 +9,30 @@ import type {
 import type {
   Clock,
   IdGenerator,
+  ImageProcessor,
+  ObjectStorage,
   PasswordHasher,
+  ReportRenderer,
   TokenIssuer,
 } from './application/ports/services.js';
 import { CreateAssetUseCase } from './application/use-cases/create-asset.js';
+import {
+  ExportAssetHistoryUseCase,
+  ExportInventoryUseCase,
+} from './application/use-cases/export-reports.js';
 import { GetAlertsUseCase } from './application/use-cases/get-alerts.js';
 import { GetAssetHistoryUseCase } from './application/use-cases/get-asset-history.js';
 import { GetAssetUseCase } from './application/use-cases/get-asset.js';
 import { ListAssetsUseCase } from './application/use-cases/list-assets.js';
 import { ListUsersUseCase } from './application/use-cases/list-users.js';
 import { LoginUseCase } from './application/use-cases/login.js';
-import { CreateProjectUseCase, ListProjectsUseCase } from './application/use-cases/projects.js';
+import { CreateUserUseCase, UpdateUserUseCase } from './application/use-cases/manage-users.js';
+import { PresignUploadUseCase } from './application/use-cases/presign-upload.js';
+import {
+  CreateProjectUseCase,
+  ListProjectsUseCase,
+  UpdateProjectUseCase,
+} from './application/use-cases/projects.js';
 import { RegisterMovementUseCase } from './application/use-cases/register-movement.js';
 import { SyncMovementsUseCase } from './application/use-cases/sync-movements.js';
 
@@ -32,6 +46,9 @@ export interface Dependencies {
   ids: IdGenerator;
   clock: Clock;
   alertThresholds: AlertThresholds;
+  storage: ObjectStorage;
+  images: ImageProcessor;
+  renderer: ReportRenderer;
 }
 
 /** Composition root: aquí (y solo aquí) se conectan casos de uso con sus adaptadores. */
@@ -43,19 +60,35 @@ export const createUseCases = (d: Dependencies) => {
     d.users,
     d.ids,
     d.clock,
+    d.storage,
+    d.images,
   );
+  const getAssetHistory = new GetAssetHistoryUseCase(d.assets, d.movements, d.storage);
+  const lookups = async () => ({
+    projects: await d.projects.list(),
+    users: (await d.users.list({ includeInactive: true })).map(toPublicUser),
+  });
   return {
     login: new LoginUseCase(d.users, d.hasher, d.tokens),
     createAsset: new CreateAssetUseCase(d.assets, d.ids, d.clock),
     listAssets: new ListAssetsUseCase(d.assets),
     getAsset: new GetAssetUseCase(d.assets),
-    getAssetHistory: new GetAssetHistoryUseCase(d.assets, d.movements),
+    getAssetHistory,
     registerMovement,
     syncMovements: new SyncMovementsUseCase(registerMovement),
     getAlerts: new GetAlertsUseCase(d.assets, d.clock, d.alertThresholds),
     listProjects: new ListProjectsUseCase(d.projects),
     createProject: new CreateProjectUseCase(d.projects, d.ids, d.clock),
+    updateProject: new UpdateProjectUseCase(d.projects),
     listUsers: new ListUsersUseCase(d.users),
+    createUser: new CreateUserUseCase(d.users, d.hasher, d.ids, d.clock),
+    updateUser: new UpdateUserUseCase(d.users, d.hasher),
+    presignUpload: new PresignUploadUseCase(d.storage, d.ids),
+    exportInventory: new ExportInventoryUseCase(d.assets, d.renderer, lookups),
+    exportAssetHistory: new ExportAssetHistoryUseCase(getAssetHistory, d.renderer, async () => ({
+      ...(await lookups()),
+      assetCode: async (id: string) => (await d.assets.findById(id))?.code ?? id,
+    })),
   };
 };
 

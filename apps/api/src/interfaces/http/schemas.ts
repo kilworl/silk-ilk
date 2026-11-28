@@ -43,6 +43,7 @@ export const MovementBody = z.object({
   notes: optionalText(500),
   expectedReturnAt: z.coerce.date().nullish(),
   occurredAt: z.coerce.date(),
+  photoKeys: z.array(z.string().min(1).max(240)).max(5).optional(),
 });
 
 export const SyncBody = z.object({
@@ -62,4 +63,57 @@ export const UsersQuery = z.object({
     .optional()
     .transform((v) => (v ? v.split(',') : undefined))
     .pipe(z.array(z.enum(ROLES)).optional()),
+});
+
+export const PresignBody = z.object({
+  contentType: z.string().min(1).max(40),
+  byteSize: z.coerce.number().int().positive(),
+});
+
+export const SignedObjectQuery = z.object({
+  key: z.string().min(1).max(240),
+  expires: z.coerce.number().int().positive(),
+  sig: z.string().min(1),
+  contentType: z.string().min(1).max(40).optional(),
+});
+
+export const ExportQuery = z.object({
+  format: z.enum(['xlsx', 'pdf']),
+  status: z.enum(ASSET_STATUSES).optional(),
+  type: z.enum(ASSET_TYPES).optional(),
+  projectId: z.string().uuid().optional(),
+  q: z.string().max(80).optional(),
+});
+
+export const HistoryQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+
+export const UpdateProjectBody = z.object({
+  name: z.string().min(3).max(160).optional(),
+  client: optionalText(160),
+  location: optionalText(200),
+  active: z.boolean().optional(),
+});
+
+export const CreateUserBody = z.object({
+  name: z.string().min(3).max(120),
+  email: z.string().email(),
+  role: z.enum(ROLES),
+  password: z.string().min(8).max(120),
+});
+
+export const UpdateUserBody = z.object({
+  name: z.string().min(3).max(120).optional(),
+  role: z.enum(ROLES).optional(),
+  active: z.boolean().optional(),
+  password: z.string().min(8).max(120).optional(),
+});
+
+export const AdminListQuery = z.object({
+  includeInactive: z
+    .enum(['1', 'true', '0', 'false'])
+    .optional()
+    .transform((v) => v === '1' || v === 'true'),
 });

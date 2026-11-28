@@ -6,7 +6,15 @@ import type {
   ProjectRepository,
   UserRepository,
 } from '../../src/application/ports/repositories.js';
-import type { Clock, IdGenerator, PasswordHasher } from '../../src/application/ports/services.js';
+import type {
+  Clock,
+  IdGenerator,
+  ImageProcessor,
+  ObjectStorage,
+  PasswordHasher,
+  PhotoContentType,
+  ReportRenderer,
+} from '../../src/application/ports/services.js';
 import {
   ASSET_STATUSES,
   type Asset,
@@ -70,16 +78,23 @@ export class InMemoryMovementRepository implements MovementRepository {
   async findByClientId(clientId: string) {
     return this.items.find((m) => m.clientId === clientId) ?? null;
   }
-  async listByAsset(assetId: string) {
-    return this.items
+  async listByAsset(assetId: string, query: { limit?: number; offset?: number } = {}) {
+    const all = this.items
       .filter((m) => m.assetId === assetId)
       .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+    const offset = query.offset ?? 0;
+    return { items: all.slice(offset, offset + (query.limit ?? 50)), total: all.length };
   }
-  async record(movement: Movement, asset: Asset, expectedVersion: number) {
+  async record(
+    movement: Movement,
+    asset: Asset,
+    expectedVersion: number,
+    photos = movement.photos,
+  ) {
     const current = this.assets.items.get(asset.id);
     if (!current || current.version !== expectedVersion) throw new ConflictError('version');
     this.assets.items.set(asset.id, asset);
-    this.items.push(movement);
+    this.items.push({ ...movement, photos: photos ?? [] });
   }
 }
 
@@ -91,10 +106,13 @@ export class InMemoryProjectRepository implements ProjectRepository {
   async findByCode(code: string) {
     return [...this.items.values()].find((p) => p.code === code) ?? null;
   }
-  async list() {
-    return [...this.items.values()];
+  async list(options: { activeOnly?: boolean } = {}) {
+    return [...this.items.values()].filter((p) => !options.activeOnly || p.active);
   }
   async create(project: Project) {
+    this.items.set(project.id, project);
+  }
+  async update(project: Project) {
     this.items.set(project.id, project);
   }
 }
@@ -107,8 +125,17 @@ export class InMemoryUserRepository implements UserRepository {
   async findByEmail(email: string) {
     return [...this.items.values()].find((u) => u.email === email) ?? null;
   }
-  async list(options: { roles?: Role[] } = {}) {
-    return [...this.items.values()].filter((u) => !options.roles || options.roles.includes(u.role));
+  async list(options: { roles?: Role[]; includeInactive?: boolean } = {}) {
+    return [...this.items.values()].filter(
+      (u) =>
+        (!options.roles || options.roles.includes(u.role)) && (options.includeInactive || u.active),
+    );
+  }
+  async create(user: User) {
+    this.items.set(user.id, user);
+  }
+  async update(user: User) {
+    this.items.set(user.id, user);
   }
 }
 
@@ -154,3 +181,38 @@ export const makeProject = (id: string, code = 'OBR-001'): Project => ({
   active: true,
   createdAt: new Date('2026-01-01T00:00:00Z'),
 });
+
+export class MemoryObjectStorage implements ObjectStorage {
+  readonly objects = new Map<string, { body: Buffer; contentType: string }>();
+
+  async presignUpload(input: { key: string; contentType: PhotoContentType; byteSize: number }) {
+    return {
+      key: input.key,
+      uploadUrl: `http://storage.test/put/${input.key}`,
+      method: 'PUT' as const,
+      headers: { 'content-type': input.contentType },
+      expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+    };
+  }
+  async exists(key: string) {
+    return this.objects.has(key);
+  }
+  async getObject(key: string) {
+    return this.objects.get(key) ?? null;
+  }
+  async putObject(key: string, body: Buffer, contentType: string) {
+    this.objects.set(key, { body, contentType });
+  }
+  async signDownload(key: string) {
+    return `http://storage.test/${key}`;
+  }
+}
+
+export const fakeImages: ImageProcessor = {
+  thumbnail: async () => ({ body: Buffer.from('thumb'), contentType: 'image/jpeg' }),
+};
+
+export const fakeRenderer: ReportRenderer = {
+  excel: async (doc) => Buffer.from(`xlsx:${doc.title}:${doc.rows.length}`),
+  pdf: async (doc) => Buffer.from(`pdf:${doc.title}:${doc.rows.length}`),
+};

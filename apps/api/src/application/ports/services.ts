@@ -1,3 +1,5 @@
+import type { PhotoContentType } from '../../domain/movement/photo.js';
+export type { PhotoContentType } from '../../domain/movement/photo.js';
 import type { Role } from '../../domain/user/user.js';
 
 export interface Clock {
@@ -27,4 +29,58 @@ export interface TokenIssuer {
 export interface Actor {
   id: string;
   role: Role;
+}
+
+export interface PresignedUpload {
+  key: string;
+  uploadUrl: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+  expiresAt: Date;
+}
+
+/** Almacenamiento de objetos (disco local o S3 compatible). El dominio no lo conoce. */
+export interface ObjectStorage {
+  presignUpload(input: {
+    key: string;
+    contentType: PhotoContentType;
+    byteSize: number;
+  }): Promise<PresignedUpload>;
+  exists(key: string): Promise<boolean>;
+  getObject(key: string): Promise<{ body: Buffer; contentType: string } | null>;
+  putObject(key: string, body: Buffer, contentType: string): Promise<void>;
+  signDownload(key: string, expiresInSeconds?: number): Promise<string>;
+}
+
+export interface ImageProcessor {
+  thumbnail(input: Buffer): Promise<{ body: Buffer; contentType: 'image/jpeg' }>;
+}
+
+export interface PhotoView {
+  id: string;
+  url: string;
+  thumbUrl: string;
+  contentType: string;
+  byteSize: number;
+}
+
+export type ExportFormat = 'xlsx' | 'pdf';
+
+export interface ExportColumn {
+  header: string;
+  key: string;
+  width?: number;
+}
+
+export interface ExportDocument {
+  title: string;
+  subtitle?: string;
+  generatedAt: Date;
+  columns: ExportColumn[];
+  rows: Record<string, string | number>[];
+}
+
+export interface ReportRenderer {
+  excel(doc: ExportDocument): Promise<Buffer>;
+  pdf(doc: ExportDocument): Promise<Buffer>;
 }

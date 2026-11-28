@@ -1,0 +1,60 @@
+import { ConflictError, NotFoundError, ValidationError } from '../../domain/shared/errors.js';
+import {
+  applyUserPatch,
+  createUser,
+  toPublicUser,
+  type NewUserProps,
+  type PublicUser,
+  type UserPatch,
+} from '../../domain/user/user.js';
+import type { UserRepository } from '../ports/repositories.js';
+import type { Actor, Clock, IdGenerator, PasswordHasher } from '../ports/services.js';
+import { authorize } from './authorize.js';
+
+export class CreateUserUseCase {
+  constructor(
+    private readonly users: UserRepository,
+    private readonly hasher: PasswordHasher,
+    private readonly ids: IdGenerator,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(actor: Actor, props: NewUserProps): Promise<PublicUser> {
+    authorize(actor, 'user:manage');
+    const email = props.email.trim().toLowerCase();
+    if (await this.users.findByEmail(email)) {
+      throw new ConflictError('Ya existe un usuario con ese correo.');
+    }
+    const user = createUser(
+      this.ids.next(),
+      props,
+      await this.hasher.hash(props.password),
+      this.clock.now(),
+    );
+    await this.users.create(user);
+    return toPublicUser(user);
+  }
+}
+
+export class UpdateUserUseCase {
+  constructor(
+    private readonly users: UserRepository,
+    private readonly hasher: PasswordHasher,
+  ) {}
+
+  async execute(actor: Actor, id: string, patch: UserPatch): Promise<PublicUser> {
+    authorize(actor, 'user:manage');
+    const current = await this.users.findById(id);
+    if (!current) throw new NotFoundError('Usuario no encontrado.');
+    if (id === actor.id && patch.active === false) {
+      throw new ValidationError('No puedes desactivar tu propia cuenta.');
+    }
+    if (id === actor.id && patch.role && patch.role !== current.role) {
+      throw new ValidationError('No puedes cambiarte el rol a ti mismo.');
+    }
+    const passwordHash = patch.password ? await this.hasher.hash(patch.password) : undefined;
+    const updated = applyUserPatch(current, patch, passwordHash);
+    await this.users.update(updated);
+    return toPublicUser(updated);
+  }
+}

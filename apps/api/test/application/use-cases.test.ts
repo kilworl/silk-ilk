@@ -96,7 +96,7 @@ describe('Casos de uso de activos y movimientos', () => {
     expect(movement.performedById).toBe(FIELD_ID);
 
     const history = await ctx.history.execute(cliente, created.id);
-    expect(history).toHaveLength(1);
+    expect(history.items).toHaveLength(1);
 
     const inUse = await ctx.listAssets.execute(cliente, {
       status: 'en_uso',

@@ -1,6 +1,7 @@
 import cors from '@fastify/cors';
 import jwt from '@fastify/jwt';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import type { ObjectStorage } from '../../application/ports/services.js';
 import type { UseCases } from '../../container.js';
 import { registerAuth } from './plugins/auth.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
@@ -8,12 +9,15 @@ import { assetRoutes } from './routes/assets.routes.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { catalogRoutes } from './routes/catalog.routes.js';
 import { movementRoutes } from './routes/movements.routes.js';
+import { localObjectRoutes, presignRoutes } from './routes/uploads.routes.js';
 
 export interface HttpOptions {
   jwtSecret: string;
   jwtExpiresIn: string;
   corsOrigin: string;
   logger?: FastifyServerOptions['logger'];
+  storage?: ObjectStorage;
+  localUploads?: boolean;
 }
 
 /**
@@ -26,7 +30,11 @@ export const buildApp = async (
 ): Promise<FastifyInstance> => {
   const app = Fastify({ logger: options.logger ?? false });
 
-  await app.register(cors, { origin: options.corsOrigin.split(',').map((o) => o.trim()) });
+  await app.register(cors, {
+    origin: options.corsOrigin.split(',').map((o) => o.trim()),
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['content-type', 'authorization'],
+  });
   await app.register(jwt, { secret: options.jwtSecret, sign: { expiresIn: options.jwtExpiresIn } });
   registerAuth(app);
   registerErrorHandler(app);
@@ -41,9 +49,19 @@ export const buildApp = async (
       await api.register(assetRoutes(useCases));
       await api.register(movementRoutes(useCases));
       await api.register(catalogRoutes(useCases));
+      await api.register(presignRoutes(useCases));
     },
     { prefix: '/api/v1' },
   );
+
+  if (options.localUploads && options.storage) {
+    await app.register(
+      localObjectRoutes({ storage: options.storage, signingSecret: options.jwtSecret }),
+      {
+        prefix: '/api/v1',
+      },
+    );
+  }
 
   return app;
 };

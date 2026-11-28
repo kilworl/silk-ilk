@@ -3,10 +3,13 @@ import type { Role } from './user.js';
 export type Permission =
   | 'asset:read'
   | 'asset:create'
+  | 'asset:export'
   | 'movement:create'
   | 'project:read'
   | 'project:create'
+  | 'project:manage'
   | 'user:read'
+  | 'user:manage'
   | 'alert:read';
 
 /**
@@ -20,22 +23,26 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: [
     'asset:read',
     'asset:create',
+    'asset:export',
     'movement:create',
     'project:read',
     'project:create',
+    'project:manage',
     'user:read',
+    'user:manage',
     'alert:read',
   ],
   bodega: [
     'asset:read',
     'asset:create',
+    'asset:export',
     'movement:create',
     'project:read',
     'user:read',
     'alert:read',
   ],
   campo: ['asset:read', 'movement:create', 'project:read', 'user:read'],
-  cliente: ['asset:read', 'project:read'],
+  cliente: ['asset:read', 'project:read', 'asset:export'],
 };
 
 export const can = (role: Role, permission: Permission): boolean =>

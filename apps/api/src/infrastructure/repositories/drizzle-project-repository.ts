@@ -28,4 +28,9 @@ export class DrizzleProjectRepository implements ProjectRepository {
   async create(project: Project): Promise<void> {
     await this.db.insert(projects).values(project);
   }
+
+  async update(project: Project): Promise<void> {
+    const { id, createdAt: _createdAt, code: _code, ...changes } = project;
+    await this.db.update(projects).set(changes).where(eq(projects.id, id));
+  }
 }

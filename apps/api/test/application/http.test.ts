@@ -7,8 +7,11 @@ import {
   InMemoryMovementRepository,
   InMemoryProjectRepository,
   InMemoryUserRepository,
+  MemoryObjectStorage,
   SequentialIds,
   fakeHasher,
+  fakeImages,
+  fakeRenderer,
   makeProject,
   makeUser,
 } from '../support/in-memory.js';
@@ -47,6 +50,9 @@ describe('API HTTP (in-memory)', () => {
           ids: new SequentialIds(),
           clock: { now: () => new Date() },
           alertThresholds: { prolongedUseDays: 30, maintenanceDays: 7 },
+          storage: new MemoryObjectStorage(),
+          images: fakeImages,
+          renderer: fakeRenderer,
         }),
       { jwtSecret: 'x'.repeat(32), jwtExpiresIn: '1h', corsOrigin: 'http://localhost:3000' },
     );

@@ -1,5 +1,11 @@
-import { createProject, type NewProjectProps, type Project } from '../../domain/project/project.js';
-import { ConflictError } from '../../domain/shared/errors.js';
+import {
+  applyProjectPatch,
+  createProject,
+  type NewProjectProps,
+  type Project,
+  type ProjectPatch,
+} from '../../domain/project/project.js';
+import { ConflictError, NotFoundError } from '../../domain/shared/errors.js';
 import type { ProjectRepository } from '../ports/repositories.js';
 import type { Actor, Clock, IdGenerator } from '../ports/services.js';
 import { authorize } from './authorize.js';
@@ -7,9 +13,10 @@ import { authorize } from './authorize.js';
 export class ListProjectsUseCase {
   constructor(private readonly projects: ProjectRepository) {}
 
-  execute(actor: Actor): Promise<Project[]> {
+  execute(actor: Actor, options: { includeInactive?: boolean } = {}): Promise<Project[]> {
     authorize(actor, 'project:read');
-    return this.projects.list({ activeOnly: true });
+    if (options.includeInactive) authorize(actor, 'project:manage');
+    return this.projects.list({ activeOnly: !options.includeInactive });
   }
 }
 
@@ -28,5 +35,18 @@ export class CreateProjectUseCase {
     }
     await this.projects.create(project);
     return project;
+  }
+}
+
+export class UpdateProjectUseCase {
+  constructor(private readonly projects: ProjectRepository) {}
+
+  async execute(actor: Actor, id: string, patch: ProjectPatch): Promise<Project> {
+    authorize(actor, 'project:manage');
+    const current = await this.projects.findById(id);
+    if (!current) throw new NotFoundError('Proyecto no encontrado.');
+    const updated = applyProjectPatch(current, patch);
+    await this.projects.update(updated);
+    return updated;
   }
 }
