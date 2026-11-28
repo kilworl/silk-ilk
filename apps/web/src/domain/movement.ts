@@ -25,6 +25,15 @@ export interface Movement {
   notes: string | null;
   occurredAt: string;
   recordedAt: string;
+  photos: MovementPhoto[];
+}
+
+export interface MovementPhoto {
+  id: string;
+  url: string;
+  thumbUrl: string;
+  contentType: string;
+  byteSize: number;
 }
 
 export const MOVEMENT_LABEL: Record<MovementType, string> = {
@@ -40,3 +49,6 @@ const OFFLINE_THRESHOLD_MS = 2 * 60 * 1000;
 
 export const wasRegisteredOffline = (m: Pick<Movement, 'occurredAt' | 'recordedAt'>): boolean =>
   new Date(m.recordedAt).getTime() - new Date(m.occurredAt).getTime() > OFFLINE_THRESHOLD_MS;
+
+export const isMovementType = (value: unknown): value is MovementType =>
+  typeof value === 'string' && (MOVEMENT_TYPES as readonly string[]).includes(value);

@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PAGE_SIZE, getInventory } from '@/application/use-cases/get-inventory';
 import { isAssetStatus, isAssetType } from '@/domain/asset';
-import { canManageAssets } from '@/domain/catalog';
+import { canExport, canManageAssets } from '@/domain/catalog';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
 import { InventoryFilters } from '@/presentation/components/inventory-filters';
 import { InventoryTable } from '@/presentation/components/inventory-table';
+import { ExportLinks } from '@/presentation/components/export-links';
 import { PageHeader } from '@/presentation/components/page-header';
 
 export const metadata: Metadata = { title: 'Inventario' };
@@ -36,14 +37,21 @@ export default async function InventoryPage({ searchParams }: PageProps<'/invent
         title="Inventario"
         description={`${inventory.total} activos registrados`}
         actions={
-          canManageAssets(container.session.user.role) && (
-            <Link
-              href="/inventario/nuevo"
-              className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
-            >
-              + Nuevo activo
-            </Link>
-          )
+          <>
+            {canExport(container.session.user.role) && (
+              <ExportLinks
+                hrefBase={`/api/export/inventario?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v) as [string, string][]) })}`}
+              />
+            )}
+            {canManageAssets(container.session.user.role) && (
+              <Link
+                href="/inventario/nuevo"
+                className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
+              >
+                + Nuevo activo
+              </Link>
+            )}
+          </>
         }
       />
       <InventoryFilters values={filters} projects={inventory.projects} />

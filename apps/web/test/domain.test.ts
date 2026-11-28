@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { assetQrPayload, isAssetStatus, isAssetType } from '@/domain/asset';
-import { canManageAssets } from '@/domain/catalog';
+import {
+  canExport,
+  canManageAssets,
+  canManageCatalog,
+  canRegisterMovements,
+} from '@/domain/catalog';
 import { wasRegisteredOffline } from '@/domain/movement';
 
 describe('dominio web', () => {
@@ -15,11 +20,15 @@ describe('dominio web', () => {
     expect(isAssetType(undefined)).toBe(false);
   });
 
-  it('solo admin y bodega gestionan activos', () => {
+  it('asigna permisos de gestión, movimientos y exportación por rol', () => {
     expect(canManageAssets('admin')).toBe(true);
-    expect(canManageAssets('bodega')).toBe(true);
     expect(canManageAssets('campo')).toBe(false);
-    expect(canManageAssets('cliente')).toBe(false);
+    expect(canManageCatalog('admin')).toBe(true);
+    expect(canManageCatalog('bodega')).toBe(false);
+    expect(canRegisterMovements('campo')).toBe(true);
+    expect(canRegisterMovements('cliente')).toBe(false);
+    expect(canExport('cliente')).toBe(true);
+    expect(canExport('campo')).toBe(false);
   });
 
   it('detecta movimientos sincronizados desde la cola offline', () => {

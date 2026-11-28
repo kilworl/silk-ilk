@@ -5,6 +5,12 @@ import type {
   AuthGateway,
   CatalogGateway,
   NewAsset,
+  NewMovement,
+  NewProject,
+  NewUser,
+  PresignedUpload,
+  ProjectPatch,
+  UserPatch,
 } from '@/application/ports/gateways';
 import type { AlertsReport } from '@/domain/alert';
 import type { Asset } from '@/domain/asset';
@@ -12,10 +18,10 @@ import type { Project, Session, User } from '@/domain/catalog';
 import type { Movement, MovementType } from '@/domain/movement';
 import type { ApiClient } from './api-client';
 
-const toSearch = (query: AssetQuery): string => {
+const toSearch = (query: object): string => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && value !== '') params.set(key, String(value));
+    if (value !== undefined && value !== '' && value !== false) params.set(key, String(value));
   }
   const text = params.toString();
   return text ? `?${text}` : '';
@@ -25,41 +31,87 @@ export class HttpAssetGateway implements AssetGateway {
   constructor(private readonly api: ApiClient) {}
 
   list(query: AssetQuery) {
-    return this.api<{ items: Asset[]; total: number }>(`/assets${toSearch(query)}`);
+    return this.api.request<{ items: Asset[]; total: number }>(`/assets${toSearch(query)}`);
   }
 
   get(id: string) {
-    return this.api<{ asset: Asset; allowedMovements: MovementType[] }>(
+    return this.api.request<{ asset: Asset; allowedMovements: MovementType[] }>(
       `/assets/${encodeURIComponent(id)}`,
     );
   }
 
   async history(id: string) {
-    const { items } = await this.api<{ items: Movement[] }>(
+    const { items } = await this.api.request<{ items: Movement[] }>(
       `/assets/${encodeURIComponent(id)}/movements`,
     );
     return items;
   }
 
   create(input: NewAsset) {
-    return this.api<Asset>('/assets', { method: 'POST', body: JSON.stringify(input) });
+    return this.api.request<Asset>('/assets', { method: 'POST', body: JSON.stringify(input) });
   }
 
   alerts() {
-    return this.api<AlertsReport>('/alerts');
+    return this.api.request<AlertsReport>('/alerts');
+  }
+
+  registerMovement(input: NewMovement) {
+    return this.api.request<{ movement: Movement; duplicate: boolean }>('/movements', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  presign(input: { contentType: string; byteSize: number }) {
+    return this.api.request<PresignedUpload>('/uploads/presign', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  exportInventory(query: AssetQuery & { format: 'xlsx' | 'pdf' }) {
+    return this.api.download(`/assets/export${toSearch(query)}`);
+  }
+
+  exportHistory(assetId: string, format: 'xlsx' | 'pdf') {
+    return this.api.download(
+      `/assets/${encodeURIComponent(assetId)}/movements/export?format=${format}`,
+    );
   }
 }
 
 export class HttpCatalogGateway implements CatalogGateway {
   constructor(private readonly api: ApiClient) {}
 
-  async projects() {
-    return (await this.api<{ items: Project[] }>('/projects')).items;
+  async projects(options: { includeInactive?: boolean } = {}) {
+    return (await this.api.request<{ items: Project[] }>(`/projects${toSearch(options)}`)).items;
   }
 
-  async users() {
-    // El rol cliente no tiene permiso de listar usuarios: degradamos a lista vacía.
-    return (await this.api<{ items: User[] }>('/users').catch(() => ({ items: [] }))).items;
+  async users(options: { includeInactive?: boolean } = {}) {
+    return (
+      await this.api
+        .request<{ items: User[] }>(`/users${toSearch(options)}`)
+        .catch(() => ({ items: [] }))
+    ).items;
+  }
+
+  createProject(input: NewProject) {
+    return this.api.request<Project>('/projects', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  updateProject(id: string, patch: ProjectPatch) {
+    return this.api.request<Project>(`/projects/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  createUser(input: NewUser) {
+    return this.api.request<User>('/users', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  updateUser(id: string, patch: UserPatch) {
+    return this.api.request<User>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
   }
 }
 
@@ -67,7 +119,7 @@ export class HttpAuthGateway implements AuthGateway {
   constructor(private readonly api: ApiClient) {}
 
   login(email: string, password: string) {
-    return this.api<Session>('/auth/login', {
+    return this.api.request<Session>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });

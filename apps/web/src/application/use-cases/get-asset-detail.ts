@@ -20,6 +20,7 @@ export interface TimelineEntry {
   coordinates: { lat: number; lng: number } | null;
   notes: string | null;
   offline: boolean;
+  photos: Movement['photos'];
 }
 
 export interface AssetDetail {
@@ -48,6 +49,7 @@ export const toTimeline = (
       m.latitude !== null && m.longitude !== null ? { lat: m.latitude, lng: m.longitude } : null,
     notes: m.notes,
     offline: wasRegisteredOffline(m),
+    photos: m.photos ?? [],
   }));
 
 export const getAssetDetail = async (

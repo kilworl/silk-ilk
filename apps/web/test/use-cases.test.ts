@@ -5,6 +5,8 @@ import { createAsset } from '@/application/use-cases/create-asset';
 import { getAlertsDashboard } from '@/application/use-cases/get-alerts-dashboard';
 import { getAssetDetail } from '@/application/use-cases/get-asset-detail';
 import { getInventory } from '@/application/use-cases/get-inventory';
+import { validateMovement } from '@/application/use-cases/register-movement';
+import { validateNewUser } from '@/application/use-cases/manage-catalog';
 import type { Asset } from '@/domain/asset';
 import type { Movement, MovementType } from '@/domain/movement';
 
@@ -41,6 +43,7 @@ const movement: Movement = {
   notes: null,
   occurredAt: '2026-12-01T10:00:00Z',
   recordedAt: '2026-12-01T13:00:00Z',
+  photos: [],
 };
 
 const assets: AssetGateway = {
@@ -55,6 +58,24 @@ const assets: AssetGateway = {
     ...input,
     brand: input.brand ?? null,
     serial: input.serial ?? null,
+  })),
+  registerMovement: vi.fn(async () => ({ movement, duplicate: false })),
+  presign: vi.fn(async () => ({
+    key: 'k',
+    uploadUrl: 'http://x',
+    method: 'PUT' as const,
+    headers: {},
+    expiresAt: '',
+  })),
+  exportInventory: vi.fn(async () => ({
+    body: new ArrayBuffer(0),
+    filename: 'i.xlsx',
+    contentType: 'application/vnd.ms-excel',
+  })),
+  exportHistory: vi.fn(async () => ({
+    body: new ArrayBuffer(0),
+    filename: 'h.xlsx',
+    contentType: 'application/vnd.ms-excel',
   })),
   alerts: vi.fn(async () => ({
     alerts: [
@@ -75,12 +96,37 @@ const assets: AssetGateway = {
 
 const catalog: CatalogGateway = {
   projects: async () => [
-    { id: 'p1', code: 'OBR-001', name: 'Manga Plaza', client: null, location: null },
+    { id: 'p1', code: 'OBR-001', name: 'Manga Plaza', client: null, location: null, active: true },
   ],
   users: async () => [
-    { id: 'u1', name: 'Residente', email: 'r@x.co', role: 'campo' },
-    { id: 'u2', name: 'Bodeguero', email: 'b@x.co', role: 'bodega' },
+    { id: 'u1', name: 'Residente', email: 'r@x.co', role: 'campo', active: true },
+    { id: 'u2', name: 'Bodeguero', email: 'b@x.co', role: 'bodega', active: true },
   ],
+  createProject: async (input) => ({
+    id: 'p2',
+    active: true,
+    client: null,
+    location: null,
+    ...input,
+  }),
+  updateProject: async (id, patch) => ({
+    id,
+    code: 'OBR-001',
+    name: 'X',
+    client: null,
+    location: null,
+    active: true,
+    ...patch,
+  }),
+  createUser: async (input) => ({ id: 'u3', active: true, ...input }),
+  updateUser: async (id, patch) => ({
+    id,
+    name: 'N',
+    email: 'n@x.co',
+    role: 'campo',
+    active: true,
+    ...patch,
+  }),
 };
 
 const qr: QrEncoder = { toSvg: async (payload) => `<svg data-payload="${payload}"/>` };
@@ -139,5 +185,29 @@ describe('casos de uso web', () => {
     const dashboard = await getAlertsDashboard({ assets, catalog });
     expect(dashboard.totalAssets).toBe(5);
     expect(dashboard.rows[0]?.projectName).toBe('Manga Plaza');
+  });
+
+  it('validateMovement exige proyecto y responsable en una salida', () => {
+    const invalid = validateMovement({ type: 'salida', assetId: 'a1' }, ['salida']);
+    expect(invalid).toEqual({
+      ok: false,
+      errors: expect.objectContaining({
+        projectId: expect.any(String),
+        responsibleId: expect.any(String),
+      }),
+    });
+    const ok = validateMovement(
+      { type: 'salida', assetId: 'a1', projectId: 'p1', responsibleId: 'u1' },
+      ['salida'],
+    );
+    expect('ok' in ok).toBe(false);
+  });
+
+  it('validateNewUser exige correo y contraseña segura', () => {
+    const invalid = validateNewUser({ name: 'Ana', email: 'x', role: 'campo', password: '123' });
+    expect(invalid).toEqual({
+      ok: false,
+      errors: expect.objectContaining({ email: expect.any(String), password: expect.any(String) }),
+    });
   });
 });

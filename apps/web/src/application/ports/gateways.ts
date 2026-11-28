@@ -1,6 +1,6 @@
 import type { AlertsReport } from '@/domain/alert';
 import type { Asset, AssetStatus, AssetType } from '@/domain/asset';
-import type { Project, Session, User } from '@/domain/catalog';
+import type { Project, Role, Session, User } from '@/domain/catalog';
 import type { Movement, MovementType } from '@/domain/movement';
 
 export interface AssetQuery {
@@ -20,17 +20,80 @@ export interface NewAsset {
   location?: string;
 }
 
+export interface NewMovement {
+  clientId: string;
+  assetId: string;
+  type: MovementType;
+  occurredAt: string;
+  projectId?: string | null;
+  responsibleId?: string | null;
+  location?: string | null;
+  notes?: string | null;
+  expectedReturnAt?: string | null;
+  photoKeys?: string[];
+}
+
+export interface PresignedUpload {
+  key: string;
+  uploadUrl: string;
+  method: 'PUT';
+  headers: Record<string, string>;
+  expiresAt: string;
+}
+
+export interface ExportFile {
+  body: ArrayBuffer;
+  filename: string;
+  contentType: string;
+}
+
 export interface AssetGateway {
   list(query: AssetQuery): Promise<{ items: Asset[]; total: number }>;
   get(id: string): Promise<{ asset: Asset; allowedMovements: MovementType[] }>;
   history(id: string): Promise<Movement[]>;
   create(input: NewAsset): Promise<Asset>;
   alerts(): Promise<AlertsReport>;
+  registerMovement(input: NewMovement): Promise<{ movement: Movement; duplicate: boolean }>;
+  presign(input: { contentType: string; byteSize: number }): Promise<PresignedUpload>;
+  exportInventory(query: AssetQuery & { format: 'xlsx' | 'pdf' }): Promise<ExportFile>;
+  exportHistory(assetId: string, format: 'xlsx' | 'pdf'): Promise<ExportFile>;
+}
+
+export interface NewProject {
+  code: string;
+  name: string;
+  client?: string;
+  location?: string;
+}
+
+export interface ProjectPatch {
+  name?: string;
+  client?: string | null;
+  location?: string | null;
+  active?: boolean;
+}
+
+export interface NewUser {
+  name: string;
+  email: string;
+  role: Role;
+  password: string;
+}
+
+export interface UserPatch {
+  name?: string;
+  role?: Role;
+  active?: boolean;
+  password?: string;
 }
 
 export interface CatalogGateway {
-  projects(): Promise<Project[]>;
-  users(): Promise<User[]>;
+  projects(options?: { includeInactive?: boolean }): Promise<Project[]>;
+  users(options?: { includeInactive?: boolean }): Promise<User[]>;
+  createProject(input: NewProject): Promise<Project>;
+  updateProject(id: string, patch: ProjectPatch): Promise<Project>;
+  createUser(input: NewUser): Promise<User>;
+  updateUser(id: string, patch: UserPatch): Promise<User>;
 }
 
 export interface AuthGateway {

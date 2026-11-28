@@ -3,12 +3,15 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getAssetDetail } from '@/application/use-cases/get-asset-detail';
 import { ASSET_TYPE_LABEL } from '@/domain/asset';
+import { canExport, canRegisterMovements } from '@/domain/catalog';
 import { AppError } from '@/domain/errors';
 import { MOVEMENT_LABEL } from '@/domain/movement';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
+import { ExportLinks } from '@/presentation/components/export-links';
 import { formatDateTime } from '@/presentation/components/format';
 import { MovementTimeline } from '@/presentation/components/movement-timeline';
 import { PageHeader } from '@/presentation/components/page-header';
+import { RegisterMovementForm } from '@/presentation/components/register-movement-form';
 import { StatusBadge } from '@/presentation/components/status-badge';
 
 export const metadata: Metadata = { title: 'Ficha de activo' };
@@ -16,7 +19,13 @@ export const metadata: Metadata = { title: 'Ficha de activo' };
 export default async function AssetPage({ params, searchParams }: PageProps<'/activos/[id]'>) {
   const [{ id }, { nuevo }] = await Promise.all([params, searchParams]);
   const container = await getContainer();
-  const detail = await withSessionGuard(() => getAssetDetail(container, id)).catch((error) => {
+  const [detail, projects, users] = await withSessionGuard(() =>
+    Promise.all([
+      getAssetDetail(container, id),
+      container.catalog.projects(),
+      container.catalog.users(),
+    ]),
+  ).catch((error) => {
     if (error instanceof AppError && (error.status === 404 || error.status === 400)) notFound();
     throw error;
   });
@@ -38,7 +47,15 @@ export default async function AssetPage({ params, searchParams }: PageProps<'/ac
       <Link href="/inventario" className="text-sm text-slate-500 hover:text-slate-900 print:hidden">
         ← Inventario
       </Link>
-      <PageHeader title={asset.name} description={asset.code} />
+      <PageHeader
+        title={asset.name}
+        description={asset.code}
+        actions={
+          canExport(container.session.user.role) ? (
+            <ExportLinks hrefBase={`/api/export/activos/${asset.id}`} />
+          ) : undefined
+        }
+      />
       {nuevo === '1' && (
         <p className="mb-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">
           Activo registrado. Imprime su etiqueta QR y pégala en un lugar visible.
@@ -75,6 +92,14 @@ export default async function AssetPage({ params, searchParams }: PageProps<'/ac
           </Link>
         </section>
       </div>
+      {canRegisterMovements(container.session.user.role) && (
+        <RegisterMovementForm
+          assetId={asset.id}
+          allowed={detail.allowedMovements}
+          projects={projects}
+          users={users}
+        />
+      )}
       <section className="mt-6 rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-4 text-lg font-semibold">Trazabilidad</h2>
         <MovementTimeline entries={detail.timeline} />
