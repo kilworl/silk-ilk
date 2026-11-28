@@ -25,7 +25,8 @@ proyecto y quién responde por él.
 | Exportación Excel/PDF           |   ✅   | Inventario e historial por activo desde la API y el panel web.                                           |
 | Movimientos desde la web        |   ✅   | El panel registra salidas, traslados, devoluciones y mantenimiento, con fotos.                           |
 | Gestión de usuarios y proyectos |   ✅   | Alta, edición y desactivación desde el panel (rol admin).                                                |
-| Carga masiva desde Excel        |   🔜   | Pendiente (ver [Hoja de ruta](#hoja-de-ruta)).                                                           |
+| Carga masiva desde Excel        |   ✅   | Plantilla `.xlsx` descargable, vista previa y reporte de errores por fila. Todo o nada.                  |
+| Bitácora de auditoría           |   ✅   | Tabla `audit_log` (quién, acción, entidad, antes/después, fecha) en cada escritura. Vista para admin.    |
 
 ## Arquitectura
 
@@ -85,7 +86,9 @@ silk-ilk/
 │   │   └── src/{domain,application,infrastructure,presentation,app}
 │   └── mobile/    # Flutter 3.50 · Riverpod 3 · go_router · mobile_scanner · Hive CE
 │       └── lib/{core,features/{auth,assets,catalog,movements}/{domain,data,presentation}}
-├── docs/adr/      # Decisiones de arquitectura
+├── docs/
+│   ├── adr/                # Decisiones de arquitectura
+│   └── manual-de-uso.md    # Manual corto por rol
 ├── docker-compose.yml
 └── .github/workflows/ci.yml
 ```
@@ -145,9 +148,14 @@ Base: `/api/v1` · Autenticación: `Authorization: Bearer <token>`
 | GET     | `/users`                       | admin, bodega, campo | Responsables asignables (`includeInactive` solo admin)                             |
 | POST    | `/users` · PATCH `/users/:id`  | admin                | Alta, cambio de rol/clave o desactivación                                          |
 | GET     | `/alerts`                      | admin, bodega        | Alertas + resumen por estado                                                       |
+| GET     | `/assets/import/template`      | admin, bodega        | Plantilla Excel de carga masiva (con lista de tipos e instrucciones)               |
+| POST    | `/assets/import`               | admin, bodega        | Cuerpo binario `.xlsx` (máx. 4 MB, 1.000 filas). `?dryRun=true` solo valida        |
+| GET     | `/audit-log`                   | admin                | Bitácora: `action`, `entityType`, `entityId`, `actorId`, `from`, `to`, paginada    |
 
 Errores con forma uniforme: `{ "error": { "code": "INVALID_TRANSITION", "message": "..." } }`
 (`400` validación, `401`, `403`, `404`, `409` conflicto, `422` transición inválida).
+La importación responde `201` si cargó, `200` en vista previa y `422` con `{ errors: [{ row, column, message }] }`
+si alguna fila es inválida (en ese caso no se crea ningún activo).
 
 ## Calidad
 
@@ -165,6 +173,10 @@ cd apps/mobile && flutter analyze && flutter test
 - **Mobile:** pruebas de dominio, casos de uso (mocktail), repositorios (cola offline, caché) y widget de login.
 - **CI:** GitHub Actions ejecuta lint, pruebas, build y migraciones contra Postgres en cada push y PR.
 
+## Manual de uso
+
+Guía corta por rol (bodega, campo, admin): [`docs/manual-de-uso.md`](docs/manual-de-uso.md).
+
 ## Decisiones de arquitectura
 
 Ver [`docs/adr`](docs/adr/README.md): monorepo, Clean Architecture, stack de la API, sincronización offline,
@@ -172,8 +184,8 @@ Riverpod, formato de QR y almacenamiento de evidencias.
 
 ## Hoja de ruta
 
-- Carga masiva de inventario desde Excel.
-- Refresh tokens, auditoría de operaciones y documentación OpenAPI.
+- Refresh tokens y documentación OpenAPI.
+- Escribir la bitácora en la misma transacción que el cambio (patrón outbox); hoy se escribe justo después.
 - Despliegue (contenedores + Postgres administrado) y distribución de la app (Play Store / TestFlight).
 - Siguientes módulos SILK: proyectos y tareas de campo, área de clientes, tableros e indicadores.
 
