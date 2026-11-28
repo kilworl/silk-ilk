@@ -2,6 +2,8 @@ import 'server-only';
 import type {
   AssetGateway,
   AssetQuery,
+  AuditGateway,
+  AuditQuery,
   AuthGateway,
   CatalogGateway,
   NewAsset,
@@ -13,6 +15,8 @@ import type {
   UserPatch,
 } from '@/application/ports/gateways';
 import type { AlertsReport } from '@/domain/alert';
+import type { AuditEntry } from '@/domain/audit';
+import { XLSX_MIME, type ImportReport } from '@/domain/inventory-import';
 import type { Asset } from '@/domain/asset';
 import type { Project, Session, User } from '@/domain/catalog';
 import type { Movement, MovementType } from '@/domain/movement';
@@ -77,6 +81,28 @@ export class HttpAssetGateway implements AssetGateway {
     return this.api.download(
       `/assets/${encodeURIComponent(assetId)}/movements/export?format=${format}`,
     );
+  }
+
+  importTemplate() {
+    return this.api.download('/assets/import/template');
+  }
+
+  importInventory(file: ArrayBuffer, options: { dryRun: boolean }) {
+    // 422 = el archivo tiene errores por fila: la API devuelve el reporte completo.
+    return this.api.upload<ImportReport>(
+      `/assets/import${toSearch({ dryRun: options.dryRun })}`,
+      file,
+      XLSX_MIME,
+      [422],
+    );
+  }
+}
+
+export class HttpAuditGateway implements AuditGateway {
+  constructor(private readonly api: ApiClient) {}
+
+  list(query: AuditQuery) {
+    return this.api.request<{ items: AuditEntry[]; total: number }>(`/audit-log${toSearch(query)}`);
   }
 }
 

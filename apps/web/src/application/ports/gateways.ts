@@ -1,4 +1,6 @@
 import type { AlertsReport } from '@/domain/alert';
+import type { AuditAction, AuditEntity, AuditEntry } from '@/domain/audit';
+import type { ImportReport } from '@/domain/inventory-import';
 import type { Asset, AssetStatus, AssetType } from '@/domain/asset';
 import type { Project, Role, Session, User } from '@/domain/catalog';
 import type { Movement, MovementType } from '@/domain/movement';
@@ -57,6 +59,8 @@ export interface AssetGateway {
   presign(input: { contentType: string; byteSize: number }): Promise<PresignedUpload>;
   exportInventory(query: AssetQuery & { format: 'xlsx' | 'pdf' }): Promise<ExportFile>;
   exportHistory(assetId: string, format: 'xlsx' | 'pdf'): Promise<ExportFile>;
+  importTemplate(): Promise<ExportFile>;
+  importInventory(file: ArrayBuffer, options: { dryRun: boolean }): Promise<ImportReport>;
 }
 
 export interface NewProject {
@@ -103,4 +107,17 @@ export interface AuthGateway {
 /** Codificador de QR desacoplado de la librería concreta. */
 export interface QrEncoder {
   toSvg(payload: string): Promise<string>;
+}
+
+export interface AuditQuery {
+  action?: AuditAction;
+  entityType?: AuditEntity;
+  entityId?: string;
+  actorId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AuditGateway {
+  list(query: AuditQuery): Promise<{ items: AuditEntry[]; total: number }>;
 }

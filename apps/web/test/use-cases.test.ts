@@ -5,6 +5,8 @@ import { createAsset } from '@/application/use-cases/create-asset';
 import { getAlertsDashboard } from '@/application/use-cases/get-alerts-dashboard';
 import { getAssetDetail } from '@/application/use-cases/get-asset-detail';
 import { getInventory } from '@/application/use-cases/get-inventory';
+import { getAuditLog } from '@/application/use-cases/get-audit-log';
+import { importInventory } from '@/application/use-cases/import-inventory';
 import { validateMovement } from '@/application/use-cases/register-movement';
 import { validateNewUser } from '@/application/use-cases/manage-catalog';
 import type { Asset } from '@/domain/asset';
@@ -76,6 +78,18 @@ const assets: AssetGateway = {
     body: new ArrayBuffer(0),
     filename: 'h.xlsx',
     contentType: 'application/vnd.ms-excel',
+  })),
+  importTemplate: vi.fn(async () => ({
+    body: new ArrayBuffer(0),
+    filename: 'silk-plantilla-inventario.xlsx',
+    contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })),
+  importInventory: vi.fn(async (_file: ArrayBuffer, options: { dryRun: boolean }) => ({
+    dryRun: options.dryRun,
+    totalRows: 1,
+    validRows: 1,
+    created: [],
+    errors: [],
   })),
   alerts: vi.fn(async () => ({
     alerts: [
@@ -209,5 +223,38 @@ describe('casos de uso web', () => {
       ok: false,
       errors: expect.objectContaining({ email: expect.any(String), password: expect.any(String) }),
     });
+  });
+});
+
+describe('carga masiva y bitácora (panel)', () => {
+  const file = (name: string, size = 10) => ({
+    name,
+    size,
+    arrayBuffer: async () => new ArrayBuffer(size),
+  });
+
+  it('valida el archivo antes de subirlo', async () => {
+    expect(await importInventory({ assets }, null, { dryRun: true })).toMatchObject({ ok: false });
+    expect(
+      await importInventory({ assets }, file('inventario.csv'), { dryRun: true }),
+    ).toMatchObject({ ok: false, message: expect.stringMatching(/xlsx/) });
+    expect(
+      await importInventory({ assets }, file('i.xlsx', 5 * 1024 * 1024), { dryRun: true }),
+    ).toMatchObject({ ok: false, message: expect.stringMatching(/4 MB/) });
+  });
+
+  it('envía el Excel a la API en modo vista previa o definitivo', async () => {
+    const result = await importInventory({ assets }, file('Inventario.XLSX'), { dryRun: false });
+    expect(result).toMatchObject({ ok: true, report: { dryRun: false } });
+    expect(assets.importInventory).toHaveBeenCalledWith(expect.any(ArrayBuffer), {
+      dryRun: false,
+    });
+  });
+
+  it('pagina la bitácora', async () => {
+    const list = vi.fn(async () => ({ items: [], total: 61 }));
+    const log = await getAuditLog({ audit: { list } }, { action: 'asset.import', page: 3 });
+    expect(list).toHaveBeenCalledWith({ action: 'asset.import', limit: 30, offset: 60 });
+    expect(log).toMatchObject({ page: 3, pages: 3 });
   });
 });

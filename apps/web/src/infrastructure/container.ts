@@ -3,7 +3,12 @@ import { AppError } from '@/domain/errors';
 import { redirect } from 'next/navigation';
 import { requireSession } from './auth/session';
 import { createApiClient } from './http/api-client';
-import { HttpAssetGateway, HttpAuthGateway, HttpCatalogGateway } from './http/http-gateways';
+import {
+  HttpAssetGateway,
+  HttpAuditGateway,
+  HttpAuthGateway,
+  HttpCatalogGateway,
+} from './http/http-gateways';
 import { qrcodeEncoder } from './qr/qrcode-encoder';
 
 /** Composition root del servidor: entrega adaptadores autenticados a los casos de uso. */
@@ -14,6 +19,7 @@ export const getContainer = async () => {
     session,
     assets: new HttpAssetGateway(api),
     catalog: new HttpCatalogGateway(api),
+    audit: new HttpAuditGateway(api),
     qr: qrcodeEncoder,
   };
 };

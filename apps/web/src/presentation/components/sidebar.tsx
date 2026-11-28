@@ -39,6 +39,12 @@ export function Sidebar({ user }: { user: User }) {
             >
               Usuarios
             </Link>
+            <Link
+              href="/auditoria"
+              className="rounded-md px-3 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
+            >
+              Auditoría
+            </Link>
           </>
         )}
       </nav>

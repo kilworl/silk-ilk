@@ -6,6 +6,13 @@ const baseUrl = () => process.env.SILK_API_URL ?? 'http://localhost:3333/api/v1'
 export type ApiClient = {
   request: <T>(path: string, init?: RequestInit) => Promise<T>;
   download: (path: string) => Promise<{ body: ArrayBuffer; filename: string; contentType: string }>;
+  /** Envía un cuerpo binario. `accept` lista estados no-2xx que traen un cuerpo útil (p. ej. 422). */
+  upload: <T>(
+    path: string,
+    body: ArrayBuffer,
+    contentType: string,
+    accept?: number[],
+  ) => Promise<T>;
 };
 
 const filenameOf = (header: string | null): string => {
@@ -72,5 +79,38 @@ export const createApiClient = (token?: string): ApiClient => {
     };
   };
 
-  return { request, download };
+  const upload: ApiClient['upload'] = async <T>(
+    path: string,
+    body: ArrayBuffer,
+    contentType: string,
+    accept: number[] = [],
+  ) => {
+    let response: Response;
+    try {
+      response = await fetch(`${baseUrl()}${path}`, {
+        method: 'POST',
+        body,
+        headers: (() => {
+          const h = headersFor({}, false);
+          h.set('content-type', contentType);
+          return h;
+        })(),
+        cache: 'no-store',
+      });
+    } catch {
+      throw new AppError('API_UNREACHABLE', 'No se pudo conectar con la API de SILK.');
+    }
+    const json = (await response.json().catch(() => null)) as
+      (T & { error?: { code: string; message: string } }) | null;
+    if (!response.ok && !accept.includes(response.status)) {
+      throw new AppError(
+        json?.error?.code ?? 'HTTP_ERROR',
+        json?.error?.message ?? `Error ${response.status}`,
+        response.status,
+      );
+    }
+    return json as T;
+  };
+
+  return { request, download, upload };
 };

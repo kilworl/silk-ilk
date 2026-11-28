@@ -7,6 +7,8 @@ import {
   canRegisterMovements,
 } from '@/domain/catalog';
 import { wasRegisteredOffline } from '@/domain/movement';
+import { canViewAudit, changesOf, describeEntity, type AuditEntry } from '@/domain/audit';
+import { checkImportFile, groupErrorsByRow } from '@/domain/inventory-import';
 
 describe('dominio web', () => {
   it('el QR codifica la URI estable que entiende la app móvil', () => {
@@ -44,5 +46,41 @@ describe('dominio web', () => {
         recordedAt: '2026-12-01T12:00:00Z',
       }),
     ).toBe(true);
+  });
+});
+
+describe('dominio web: carga masiva y auditoría', () => {
+  it('agrupa errores de importación por fila', () => {
+    const grouped = groupErrorsByRow([
+      { row: 5, column: 'tipo', message: 'a' },
+      { row: 2, column: 'nombre', message: 'b' },
+      { row: 5, column: 'serial', message: 'c' },
+    ]);
+    expect(grouped.map(([row, errs]) => [row, errs.length])).toEqual([
+      [2, 1],
+      [5, 2],
+    ]);
+    expect(checkImportFile({ name: 'ok.xlsx', size: 100 })).toBeNull();
+  });
+
+  it('muestra solo los cambios relevantes de una edición', () => {
+    const entry: AuditEntry = {
+      id: 'e1',
+      actorId: 'u1',
+      actorName: 'Admin',
+      actorRole: 'admin',
+      action: 'project.update',
+      entityType: 'project',
+      entityId: 'p1-aaaa-bbbb',
+      before: { name: 'Manga', active: true, updatedAt: 'a' },
+      after: { name: 'Manga', active: false, updatedAt: 'b', code: 'OBR-001' },
+      changedFields: ['active', 'updatedAt', 'code'],
+      occurredAt: '2026-11-28T00:00:00Z',
+    };
+    expect(changesOf(entry).map((c) => c.field)).toEqual(['active', 'code']);
+    expect(changesOf(entry)[0]).toEqual({ field: 'active', before: 'true', after: 'false' });
+    expect(describeEntity(entry)).toBe('OBR-001');
+    expect(canViewAudit('admin')).toBe(true);
+    expect(canViewAudit('bodega')).toBe(false);
   });
 });
