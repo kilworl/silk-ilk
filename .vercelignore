@@ -1,0 +1,6 @@
+# Lo que no necesita ningún despliegue de Vercel (API y web)
+apps/mobile
+apps/api/storage
+**/node_modules
+**/.next
+**/dist

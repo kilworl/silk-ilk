@@ -173,6 +173,17 @@ cd apps/mobile && flutter analyze && flutter test
 - **Mobile:** pruebas de dominio, casos de uso (mocktail), repositorios (cola offline, caché) y widget de login.
 - **CI:** GitHub Actions ejecuta lint, pruebas, build y migraciones contra Postgres en cada push y PR.
 
+## Demo en la nube
+
+| Pieza     | URL                                                                      |
+| --------- | ------------------------------------------------------------------------ |
+| Panel web | [silk-web-blush.vercel.app](https://silk-web-blush.vercel.app)           |
+| API       | [silk-api-tau.vercel.app/health](https://silk-api-tau.vercel.app/health) |
+
+Vercel (web y API como función) + Neon (Postgres y almacenamiento S3 de evidencias), todo en capa
+gratuita. Detalles en [`docs/despliegue.md`](docs/despliegue.md). Las credenciales demo se entregan
+aparte; no están en el repositorio.
+
 ## Manual de uso
 
 Guía corta por rol (bodega, campo, admin): [`docs/manual-de-uso.md`](docs/manual-de-uso.md).
@@ -186,7 +197,7 @@ Riverpod, formato de QR y almacenamiento de evidencias.
 
 - Refresh tokens y documentación OpenAPI.
 - Escribir la bitácora en la misma transacción que el cambio (patrón outbox); hoy se escribe justo después.
-- Despliegue (contenedores + Postgres administrado) y distribución de la app (Play Store / TestFlight).
+- Distribución de la app (Play Store / TestFlight) y dominio propio.
 - Siguientes módulos SILK: proyectos y tareas de campo, área de clientes, tableros e indicadores.
 
 ## Licencia

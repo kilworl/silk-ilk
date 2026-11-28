@@ -4,7 +4,7 @@ import * as schema from './schema.js';
 
 export type Database = NodePgDatabase<typeof schema>;
 
-export const createDatabase = (url: string): { db: Database; pool: pg.Pool } => {
-  const pool = new pg.Pool({ connectionString: url, max: 10 });
+export const createDatabase = (url: string, max = 10): { db: Database; pool: pg.Pool } => {
+  const pool = new pg.Pool({ connectionString: url, max });
   return { db: drizzle(pool, { schema }), pool };
 };
