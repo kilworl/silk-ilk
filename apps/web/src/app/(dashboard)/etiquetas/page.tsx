@@ -36,7 +36,7 @@ export default async function LabelsPage({ searchParams }: PageProps<'/etiquetas
         description={`${labels.length} etiquetas listas para imprimir en lote (máx. 100 por hoja).`}
         actions={<PrintButton label="Imprimir etiquetas" />}
       />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 print:grid-cols-3 print:gap-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 print:gap-2">
         {labels.map((label) => (
           <QrLabel key={label.id} label={label} />
         ))}
