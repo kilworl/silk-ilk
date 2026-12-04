@@ -2,6 +2,12 @@ name: iOS IPA (Sideload)
 
 on:
   workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'SILK API base URL (SILK_API_URL)'
+        required: true
+        default: 'https://silk-api-tau.vercel.app/api/v1'
+        type: string
 
 concurrency:
   group: ios-ipa-${{ github.ref }}
@@ -22,7 +28,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign --dart-define=SILK_API_URL=${{ inputs.api_url || 'https://silk-api-tau.vercel.app/api/v1' }}
       - name: Package unsigned IPA
         run: |
           mkdir -p build/ios/ipa/Payload
