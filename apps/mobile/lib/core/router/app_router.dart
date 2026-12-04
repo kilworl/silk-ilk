@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../features/assets/domain/entities/movement_type.dart';
 import '../../features/assets/presentation/pages/asset_detail_page.dart';
 import '../../features/assets/presentation/pages/inventory_page.dart';
 import '../../features/assets/presentation/pages/scanner_page.dart';
@@ -42,7 +41,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'move/:type',
             builder: (_, state) => RegisterMovementPage(
               assetId: state.pathParameters['id']!,
-              type: MovementType.parse(state.pathParameters['type']!),
+              typeCode: state.pathParameters['type']!,
             ),
           ),
         ],

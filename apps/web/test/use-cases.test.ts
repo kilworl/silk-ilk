@@ -1,16 +1,32 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AssetGateway, CatalogGateway, QrEncoder } from '@/application/ports/gateways';
+import type {
+  AssetGateway,
+  CatalogGateway,
+  MovementTypeGateway,
+  QrEncoder,
+} from '@/application/ports/gateways';
 import { buildQrLabels } from '@/application/use-cases/build-qr-labels';
 import { createAsset } from '@/application/use-cases/create-asset';
 import { getAlertsDashboard } from '@/application/use-cases/get-alerts-dashboard';
 import { getAssetDetail } from '@/application/use-cases/get-asset-detail';
 import { getInventory } from '@/application/use-cases/get-inventory';
 import { getAuditLog } from '@/application/use-cases/get-audit-log';
+import {
+  createMovementType,
+  parseMovementTypeForm,
+  updateMovementType,
+} from '@/application/use-cases/manage-movement-types';
 import { importInventory } from '@/application/use-cases/import-inventory';
 import { validateMovement } from '@/application/use-cases/register-movement';
 import { validateNewUser } from '@/application/use-cases/manage-catalog';
 import type { Asset } from '@/domain/asset';
-import type { Movement, MovementType } from '@/domain/movement';
+import {
+  fieldsFor,
+  movementTypeName,
+  type Movement,
+  type MovementType,
+  type MovementTypeDefinition,
+} from '@/domain/movement';
 
 const asset: Asset = {
   id: 'a1',
@@ -48,11 +64,50 @@ const movement: Movement = {
   photos: [],
 };
 
+const def = (
+  code: string,
+  name: string,
+  overrides: Partial<MovementTypeDefinition> = {},
+): MovementTypeDefinition => ({
+  id: code,
+  code,
+  name,
+  description: null,
+  fromStatuses: ['disponible'],
+  toStatus: null,
+  requiresProject: false,
+  requiresResponsible: false,
+  requiresPhotos: false,
+  system: true,
+  active: true,
+  ...overrides,
+});
+
+const SALIDA = def('salida', 'Salida a obra', {
+  toStatus: 'en_uso',
+  requiresProject: true,
+  requiresResponsible: true,
+});
+const TRASLADO = def('traslado', 'Traslado', {
+  fromStatuses: ['en_uso'],
+  toStatus: 'en_uso',
+  requiresProject: true,
+  requiresResponsible: true,
+});
+const DEVOLUCION = def('devolucion', 'Devolución a bodega', {
+  fromStatuses: ['en_uso', 'prestado'],
+  toStatus: 'disponible',
+});
+const PRESTAMO = def('prestamo', 'Préstamo', { toStatus: 'prestado', requiresResponsible: true });
+const DANO = def('reporte_dano', 'Reporte de daño', { toStatus: 'danado', requiresPhotos: true });
+const CATALOG = [SALIDA, TRASLADO, DEVOLUCION, PRESTAMO, DANO];
+
 const assets: AssetGateway = {
   list: vi.fn(async () => ({ items: [asset], total: 1 })),
   get: vi.fn(async () => ({
     asset,
     allowedMovements: ['traslado', 'devolucion'] as MovementType[],
+    allowedMovementTypes: [TRASLADO, DEVOLUCION],
   })),
   history: vi.fn(async () => [movement]),
   create: vi.fn(async (input) => ({
@@ -104,7 +159,15 @@ const assets: AssetGateway = {
         since: '2026-10-01T00:00:00Z',
       },
     ],
-    summary: { disponible: 3, en_uso: 1, mantenimiento: 1, baja: 0 },
+    summary: {
+      disponible: 3,
+      en_uso: 1,
+      prestado: 0,
+      mantenimiento: 1,
+      danado: 0,
+      perdido: 0,
+      baja: 0,
+    },
   })),
 };
 
@@ -143,6 +206,15 @@ const catalog: CatalogGateway = {
   }),
 };
 
+const movementTypes: MovementTypeGateway = {
+  list: vi.fn(async () => [
+    ...CATALOG,
+    def('inspeccion_altura', 'Inspección en altura', { system: false }),
+  ]),
+  create: vi.fn(async (input) => def(input.code, input.name, { ...input, system: false })),
+  update: vi.fn(async (id, patch) => def(id, 'X', { ...patch, system: false })),
+};
+
 const qr: QrEncoder = { toSvg: async (payload) => `<svg data-payload="${payload}"/>` };
 
 describe('casos de uso web', () => {
@@ -158,8 +230,9 @@ describe('casos de uso web', () => {
   });
 
   it('getAssetDetail arma la línea de tiempo y el QR', async () => {
-    const detail = await getAssetDetail({ assets, catalog, qr }, 'a1');
+    const detail = await getAssetDetail({ assets, catalog, movementTypes, qr }, 'a1');
     expect(detail.qrSvg).toContain('silk://asset/AND-000001');
+    expect(detail.allowedMovements.map((t) => t.code)).toEqual(['traslado', 'devolucion']);
     expect(detail.timeline[0]).toMatchObject({
       label: 'Salida a obra',
       project: 'Manga Plaza',
@@ -202,7 +275,7 @@ describe('casos de uso web', () => {
   });
 
   it('validateMovement exige proyecto y responsable en una salida', () => {
-    const invalid = validateMovement({ type: 'salida', assetId: 'a1' }, ['salida']);
+    const invalid = validateMovement({ type: 'salida', assetId: 'a1' }, [SALIDA]);
     expect(invalid).toEqual({
       ok: false,
       errors: expect.objectContaining({
@@ -212,9 +285,62 @@ describe('casos de uso web', () => {
     });
     const ok = validateMovement(
       { type: 'salida', assetId: 'a1', projectId: 'p1', responsibleId: 'u1' },
-      ['salida'],
+      [SALIDA],
     );
     expect('ok' in ok).toBe(false);
+  });
+
+  it('validateMovement rechaza tipos que el servidor no permite y exige fotos si el tipo las pide', () => {
+    expect(validateMovement({ type: 'baja', assetId: 'a1' }, [SALIDA])).toMatchObject({
+      ok: false,
+      errors: { type: expect.any(String) },
+    });
+    expect(validateMovement({ type: 'reporte_dano', assetId: 'a1' }, [DANO])).toMatchObject({
+      ok: false,
+      errors: { photoKeys: expect.any(String) },
+    });
+    const ok = validateMovement(
+      { type: 'reporte_dano', assetId: 'a1', photoKeys: ['evidence/u/a.jpg'] },
+      [DANO],
+    );
+    expect(ok).toMatchObject({ type: 'reporte_dano', photoKeys: ['evidence/u/a.jpg'] });
+  });
+
+  it('un préstamo pide responsable pero el proyecto es opcional', () => {
+    const missing = validateMovement({ type: 'prestamo', assetId: 'a1' }, [PRESTAMO]);
+    expect(missing).toMatchObject({ ok: false, errors: { responsibleId: expect.any(String) } });
+    expect((missing as { errors: Record<string, string> }).errors.projectId).toBeUndefined();
+    expect(
+      validateMovement({ type: 'prestamo', assetId: 'a1', responsibleId: 'u1' }, [PRESTAMO]),
+    ).toMatchObject({ type: 'prestamo', responsibleId: 'u1' });
+  });
+
+  it('fieldsFor decide qué campos mostrar según la definición', () => {
+    expect(fieldsFor(SALIDA)).toEqual({
+      project: 'required',
+      responsible: 'required',
+      expectedReturn: true,
+    });
+    expect(fieldsFor(PRESTAMO)).toEqual({
+      project: 'optional',
+      responsible: 'required',
+      expectedReturn: true,
+    });
+    expect(fieldsFor(DEVOLUCION)).toEqual({
+      project: 'hidden',
+      responsible: 'hidden',
+      expectedReturn: false,
+    });
+    expect(fieldsFor(def('revision', 'Revisión', { requiresResponsible: true }))).toEqual({
+      project: 'hidden',
+      responsible: 'required',
+      expectedReturn: false,
+    });
+  });
+
+  it('movementTypeName usa el catálogo y humaniza códigos desconocidos', () => {
+    expect(movementTypeName(CATALOG, 'prestamo')).toBe('Préstamo');
+    expect(movementTypeName(CATALOG, 'revision_vieja')).toBe('Revision vieja');
   });
 
   it('validateNewUser exige correo y contraseña segura', () => {
@@ -256,5 +382,75 @@ describe('carga masiva y bitácora (panel)', () => {
     const log = await getAuditLog({ audit: { list } }, { action: 'asset.import', page: 3 });
     expect(list).toHaveBeenCalledWith({ action: 'asset.import', limit: 30, offset: 60 });
     expect(log).toMatchObject({ page: 3, pages: 3 });
+  });
+});
+
+describe('gestión de tipos de movimiento (admin)', () => {
+  const valid = {
+    code: ' Inspeccion_Altura ',
+    name: ' Inspección en altura ',
+    description: ' Antes de subir ',
+    fromStatuses: ['disponible', 'en_uso', 'volando'],
+    toStatus: '',
+    requiresResponsible: 'on',
+    requiresPhotos: 'on',
+  };
+
+  it('parseMovementTypeForm normaliza y convierte "sin cambio" en null', () => {
+    const parsed = parseMovementTypeForm(valid, { requireCode: true });
+    expect(parsed).toEqual({
+      ok: true,
+      value: {
+        code: 'inspeccion_altura',
+        name: 'Inspección en altura',
+        description: 'Antes de subir',
+        fromStatuses: ['disponible', 'en_uso'],
+        toStatus: null,
+        requiresProject: false,
+        requiresResponsible: true,
+        requiresPhotos: true,
+      },
+    });
+  });
+
+  it.each([
+    ['código inválido', { code: 'Mi Tipo' }, 'code'],
+    ['nombre corto', { name: 'ab' }, 'name'],
+    ['sin estados', { fromStatuses: [] }, 'fromStatuses'],
+    ['resultado "en uso" sin proyecto y responsable', { toStatus: 'en_uso' }, 'toStatus'],
+    [
+      'resultado "prestado" sin responsable',
+      { toStatus: 'prestado', requiresResponsible: '' },
+      'toStatus',
+    ],
+    [
+      'proyecto en un resultado sin dueño',
+      { toStatus: 'disponible', requiresProject: 'on' },
+      'requiresProject',
+    ],
+  ])('valida %s', (_label, override, field) => {
+    const parsed = parseMovementTypeForm({ ...valid, ...override }, { requireCode: true });
+    expect(parsed).toMatchObject({ ok: false, errors: { [field]: expect.any(String) } });
+  });
+
+  it('crea y edita llamando a la API solo si el formulario es válido', async () => {
+    const bad = await createMovementType({ movementTypes }, { ...valid, name: '' });
+    expect(bad.ok).toBe(false);
+    expect(movementTypes.create).not.toHaveBeenCalled();
+
+    expect(await createMovementType({ movementTypes }, valid)).toEqual({ ok: true });
+    expect(movementTypes.create).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'inspeccion_altura', toStatus: null }),
+    );
+
+    expect(
+      await updateMovementType({ movementTypes }, 'id-1', { ...valid, code: 'ignorado' }),
+    ).toEqual({
+      ok: true,
+    });
+    const [id, patch] = vi.mocked(movementTypes.update).mock.calls[0]!;
+    expect(id).toBe('id-1');
+    expect(patch).not.toHaveProperty('code');
+    expect(patch).toMatchObject({ name: 'Inspección en altura', requiresPhotos: true });
   });
 });

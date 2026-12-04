@@ -6,6 +6,7 @@ export type Permission =
   | 'asset:import'
   | 'asset:export'
   | 'movement:create'
+  | 'movementType:manage'
   | 'project:read'
   | 'project:create'
   | 'project:manage'
@@ -28,6 +29,7 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     'asset:import',
     'asset:export',
     'movement:create',
+    'movementType:manage',
     'project:read',
     'project:create',
     'project:manage',

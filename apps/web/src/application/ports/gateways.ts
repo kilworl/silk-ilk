@@ -3,7 +3,7 @@ import type { AuditAction, AuditEntity, AuditEntry } from '@/domain/audit';
 import type { ImportReport } from '@/domain/inventory-import';
 import type { Asset, AssetStatus, AssetType } from '@/domain/asset';
 import type { Project, Role, Session, User } from '@/domain/catalog';
-import type { Movement, MovementType } from '@/domain/movement';
+import type { Movement, MovementType, MovementTypeDefinition } from '@/domain/movement';
 
 export interface AssetQuery {
   status?: AssetStatus;
@@ -51,7 +51,11 @@ export interface ExportFile {
 
 export interface AssetGateway {
   list(query: AssetQuery): Promise<{ items: Asset[]; total: number }>;
-  get(id: string): Promise<{ asset: Asset; allowedMovements: MovementType[] }>;
+  get(id: string): Promise<{
+    asset: Asset;
+    allowedMovements: MovementType[];
+    allowedMovementTypes: MovementTypeDefinition[];
+  }>;
   history(id: string): Promise<Movement[]>;
   create(input: NewAsset): Promise<Asset>;
   alerts(): Promise<AlertsReport>;
@@ -61,6 +65,29 @@ export interface AssetGateway {
   exportHistory(assetId: string, format: 'xlsx' | 'pdf'): Promise<ExportFile>;
   importTemplate(): Promise<ExportFile>;
   importInventory(file: ArrayBuffer, options: { dryRun: boolean }): Promise<ImportReport>;
+}
+
+export interface NewMovementType {
+  code: string;
+  name: string;
+  description?: string;
+  fromStatuses: AssetStatus[];
+  /** null = sin cambio de estado. */
+  toStatus: AssetStatus | null;
+  requiresProject: boolean;
+  requiresResponsible: boolean;
+  requiresPhotos: boolean;
+}
+
+export type MovementTypePatch = Partial<Omit<NewMovementType, 'code' | 'description'>> & {
+  description?: string | null;
+  active?: boolean;
+};
+
+export interface MovementTypeGateway {
+  list(): Promise<MovementTypeDefinition[]>;
+  create(input: NewMovementType): Promise<MovementTypeDefinition>;
+  update(id: string, patch: MovementTypePatch): Promise<MovementTypeDefinition>;
 }
 
 export interface NewProject {

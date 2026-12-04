@@ -17,15 +17,18 @@ import '../controllers/movement_providers.dart';
 
 /// Paso 3: confirmar proyecto/responsable y guardar (con o sin señal).
 class RegisterMovementPage extends ConsumerWidget {
-  const RegisterMovementPage({required this.assetId, required this.type, super.key});
+  const RegisterMovementPage({required this.assetId, required this.typeCode, super.key});
 
   final String assetId;
-  final MovementType type;
+
+  /// Código del tipo (puede ser uno personalizado del catálogo en caché).
+  final String typeCode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final asset = ref.watch(assetProvider(assetId));
     final catalog = ref.watch(catalogProvider);
+    final type = catalog.value?.movementType(typeCode) ?? MovementType.parse(typeCode);
     return Scaffold(
       appBar: AppBar(title: Text(type.label)),
       body: switch ((asset, catalog)) {
@@ -116,27 +119,41 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
 
   @override
   Widget build(BuildContext context) {
-    final assigns = widget.type.assigns;
+    final type = widget.type;
+    final showProject = type.projectRule != FieldRule.hidden;
+    final showResponsible = type.responsibleRule != FieldRule.hidden;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Text('${widget.asset.code} · ${widget.asset.name}', style: Theme.of(context).textTheme.titleMedium),
+        if (type.description != null) ...[
+          const SizedBox(height: 4),
+          Text(type.description!, style: const TextStyle(color: Colors.black54)),
+        ],
         const SizedBox(height: 16),
-        if (assigns) ...[
+        if (showProject) ...[
           DropdownButtonFormField<String>(
             initialValue: _projectId,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Proyecto destino'),
+            decoration: InputDecoration(
+              labelText: type.projectRule == FieldRule.required ? 'Proyecto destino' : 'Proyecto (opcional)',
+            ),
             items: [
               for (final p in widget.catalog.projects) DropdownMenuItem(value: p.id, child: Text(p.display)),
             ],
             onChanged: (v) => setState(() => _projectId = v),
           ),
           const SizedBox(height: 12),
+        ],
+        if (showResponsible) ...[
           DropdownButtonFormField<String>(
             initialValue: _responsibleId,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Responsable'),
+            decoration: InputDecoration(
+              labelText: type.responsibleRule == FieldRule.required
+                  ? 'Responsable'
+                  : 'Responsable (opcional)',
+            ),
             items: [
               for (final p in widget.catalog.people) DropdownMenuItem(value: p.id, child: Text(p.name)),
             ],
@@ -160,7 +177,10 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
           style: TextStyle(color: Colors.black54),
         ),
         const SizedBox(height: 16),
-        Text('Evidencias (hasta 5 fotos)', style: Theme.of(context).textTheme.titleSmall),
+        Text(
+          type.requiresPhotos ? 'Evidencias (obligatoria al menos 1, hasta 5)' : 'Evidencias (hasta 5 fotos)',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,

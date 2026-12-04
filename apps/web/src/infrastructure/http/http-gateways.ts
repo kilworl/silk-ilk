@@ -6,6 +6,9 @@ import type {
   AuditQuery,
   AuthGateway,
   CatalogGateway,
+  MovementTypeGateway,
+  MovementTypePatch,
+  NewMovementType,
   NewAsset,
   NewMovement,
   NewProject,
@@ -19,7 +22,7 @@ import type { AuditEntry } from '@/domain/audit';
 import { XLSX_MIME, type ImportReport } from '@/domain/inventory-import';
 import type { Asset } from '@/domain/asset';
 import type { Project, Session, User } from '@/domain/catalog';
-import type { Movement, MovementType } from '@/domain/movement';
+import type { Movement, MovementType, MovementTypeDefinition } from '@/domain/movement';
 import type { ApiClient } from './api-client';
 
 const toSearch = (query: object): string => {
@@ -39,9 +42,11 @@ export class HttpAssetGateway implements AssetGateway {
   }
 
   get(id: string) {
-    return this.api.request<{ asset: Asset; allowedMovements: MovementType[] }>(
-      `/assets/${encodeURIComponent(id)}`,
-    );
+    return this.api.request<{
+      asset: Asset;
+      allowedMovements: MovementType[];
+      allowedMovementTypes: MovementTypeDefinition[];
+    }>(`/assets/${encodeURIComponent(id)}`);
   }
 
   async history(id: string) {
@@ -95,6 +100,28 @@ export class HttpAssetGateway implements AssetGateway {
       XLSX_MIME,
       [422],
     );
+  }
+}
+
+export class HttpMovementTypeGateway implements MovementTypeGateway {
+  constructor(private readonly api: ApiClient) {}
+
+  async list() {
+    return (await this.api.request<{ items: MovementTypeDefinition[] }>('/movement-types')).items;
+  }
+
+  create(input: NewMovementType) {
+    return this.api.request<MovementTypeDefinition>('/movement-types', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  update(id: string, patch: MovementTypePatch) {
+    return this.api.request<MovementTypeDefinition>(`/movement-types/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
   }
 }
 

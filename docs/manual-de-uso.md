@@ -11,8 +11,8 @@ pantallas: el **panel web** (computador) y la **app móvil** (celular Android).
 | ----------- | ---------------------------------------------------------------------------------------- |
 | Activo      | Herramienta, equipo, andamio o componente con un código único, p. ej. `AND-000123`.      |
 | Etiqueta QR | Adhesivo con el código del activo. Se imprime desde el panel en lote.                    |
-| Movimiento  | Salida a obra, traslado entre obras, devolución, envío o retorno de mantenimiento.       |
-| Estado      | `disponible` (en bodega), `en uso` (en obra), `mantenimiento` o `baja`.                  |
+| Movimiento  | Cada cambio o novedad de un activo: salida, traslado, préstamo, daño, inspección, etc.   |
+| Estado      | `disponible`, `en uso`, `prestado`, `mantenimiento`, `dañado`, `perdido` o `baja`.       |
 | Bitácora    | Registro de auditoría: quién hizo qué, cuándo y qué cambió. Solo la ve el administrador. |
 
 ## Roles
@@ -62,6 +62,29 @@ etiqueta en una zona plana y visible; si se daña, en la app se puede escribir e
   devolución. Agrega foto si sale con daños visibles.
 - **Devolución:** escanea al recibir; el activo vuelve a `disponible` en bodega.
 - **Mantenimiento:** _Envío a mantenimiento_ al sacarlo y _Retorno de mantenimiento_ al recibirlo.
+- **Préstamo:** para entregarlo a un tercero u otra área. Pide responsable; el proyecto es opcional.
+  Se cierra con **Devolución a bodega** y aparece en alertas si pasa la fecha pactada.
+
+### Tipos de movimiento
+
+Qué se puede registrar depende del estado del activo. El panel y la app solo ofrecen lo que aplica.
+
+| Tipo                     | Desde                             | Queda         | Exige                 |
+| ------------------------ | --------------------------------- | ------------- | --------------------- |
+| Salida a obra            | disponible                        | en uso        | proyecto, responsable |
+| Traslado                 | en uso                            | en uso        | proyecto, responsable |
+| Devolución a bodega      | en uso, prestado                  | disponible    | —                     |
+| Préstamo                 | disponible                        | prestado      | responsable           |
+| Envío a mantenimiento    | disponible, en uso, dañado        | mantenimiento | —                     |
+| Retorno de mantenimiento | mantenimiento                     | disponible    | —                     |
+| Reporte de daño          | disponible, en uso, prestado      | dañado        | **foto**              |
+| Reporte de pérdida       | disponible, en uso, prestado      | perdido       | —                     |
+| Recuperación             | perdido                           | disponible    | —                     |
+| Baja definitiva          | disponible, mantenimiento, dañado | baja (final)  | —                     |
+| Inspección               | todos menos perdido y baja        | sin cambio    | **foto**              |
+
+_Sin cambio_ significa que solo deja registro (fecha, GPS, fotos, comentario) y el activo conserva
+su estado, proyecto y responsable. Además de estos, el administrador puede crear los suyos.
 
 ---
 
@@ -86,6 +109,13 @@ misma pantalla para que lo revises; también puedes tocar **Sincronizar ahora**.
 
 - **Usuarios:** crea cuentas con su rol y contraseña inicial; desactiva a quien ya no trabaje en la
   empresa (no se borra, para conservar el historial).
+- **Tipos de movimiento:** menú **Tipos de movimiento** (solo admin). Crea los tuyos con nombre,
+  código (minúsculas y guion bajo, no se cambia después), descripción, los estados desde los que
+  aplica, el estado en que queda el activo (o _Sin cambio_) y si exige proyecto, responsable o foto.
+  Ejemplo: _Cuarentena_, desde disponible/dañado → mantenimiento, exige foto. Los del sistema se ven
+  en la lista pero no se editan. Para retirar uno, **Desactívalo**: deja de ofrecerse pero el
+  historial conserva su nombre. Cada alta o edición queda en la bitácora. La app del celular recibe
+  los tipos nuevos al sincronizar (abre la app con señal) y los guarda para usarlos sin conexión.
 - **Proyectos:** crea cada obra con su código (p. ej. `OBR-014`) y desactívala al cerrarla.
 - **Alertas:** activos sin devolver en la fecha pactada, en uso prolongado o mucho tiempo en
   mantenimiento. Revísalas a diario.
@@ -96,10 +126,12 @@ misma pantalla para que lo revises; también puedes tocar **Sincronizar ahora**.
 
 ## Problemas frecuentes
 
-| Problema                              | Solución                                                                         |
-| ------------------------------------- | -------------------------------------------------------------------------------- |
-| «Movimiento no permitido»             | El estado actual no lo admite (p. ej. devolver algo que ya está en bodega).      |
-| La importación dice «Faltan columnas» | Usa la plantilla oficial; no cambies los encabezados de la fila 1.               |
-| «Ya existe un activo con el serial …» | Ese equipo ya está registrado. Búscalo en Inventario antes de crearlo.           |
-| La sesión se cerró sola               | El token vence a las 12 h. Vuelve a iniciar sesión.                              |
-| La app no sincroniza                  | Revisa la señal; abre **Movimientos sin enviar** para ver el estado de cada uno. |
+| Problema                              | Solución                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------- |
+| «Movimiento no permitido»             | El estado actual no lo admite (p. ej. devolver algo que ya está en bodega).        |
+| «Exige al menos una foto»             | El tipo (p. ej. reporte de daño) pide evidencia: agrega una foto antes de guardar. |
+| No aparece un tipo nuevo en la app    | Abre la app con señal para que descargue los tipos y vuelve a escanear.            |
+| La importación dice «Faltan columnas» | Usa la plantilla oficial; no cambies los encabezados de la fila 1.                 |
+| «Ya existe un activo con el serial …» | Ese equipo ya está registrado. Búscalo en Inventario antes de crearlo.             |
+| La sesión se cerró sola               | El token vence a las 12 h. Vuelve a iniciar sesión.                                |
+| La app no sincroniza                  | Revisa la señal; abre **Movimientos sin enviar** para ver el estado de cada uno.   |

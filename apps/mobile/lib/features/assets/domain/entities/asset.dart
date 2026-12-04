@@ -13,7 +13,10 @@ enum AssetType {
 enum AssetStatus {
   disponible('Disponible'),
   enUso('En uso'),
+  prestado('Prestado'),
   mantenimiento('Mantenimiento'),
+  danado('Dañado'),
+  perdido('Perdido'),
   baja('De baja');
 
   const AssetStatus(this.label);
@@ -21,6 +24,9 @@ enum AssetStatus {
 
   /// Nombre usado por la API (`en_uso`).
   String get apiValue => this == enUso ? 'en_uso' : name;
+
+  /// Está en manos de alguien (obra o préstamo).
+  bool get isAssigned => this == enUso || this == prestado;
 
   static AssetStatus parse(String v) => AssetStatus.values.firstWhere((s) => s.apiValue == v);
 }

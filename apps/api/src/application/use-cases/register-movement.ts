@@ -3,6 +3,7 @@ import {
   type Movement,
   type MovementRequest,
 } from '../../domain/movement/movement.js';
+import { assertEvidence, findMovementType } from '../../domain/movement/movement-type.js';
 import { NotFoundError, ValidationError } from '../../domain/shared/errors.js';
 import type {
   AssetRepository,
@@ -19,6 +20,7 @@ import type {
 } from '../ports/services.js';
 import { resolvePhotos } from './attach-photos.js';
 import type { AuditTrail } from '../services/audit-trail.js';
+import type { MovementTypeCatalog } from '../services/movement-type-catalog.js';
 import { authorize } from './authorize.js';
 
 export interface RegisterMovementInput extends MovementRequest {
@@ -41,6 +43,7 @@ export class RegisterMovementUseCase {
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
     private readonly audit: AuditTrail,
+    private readonly types: MovementTypeCatalog,
     private readonly storage?: ObjectStorage,
     private readonly images?: ImageProcessor,
   ) {}
@@ -65,11 +68,16 @@ export class RegisterMovementUseCase {
         throw new ValidationError('El responsable no existe o está inactivo.');
     }
 
+    const catalog = await this.types.list();
+    const definition = findMovementType(catalog, input.type);
+    if (definition?.active) assertEvidence(definition, input.photoKeys?.length ?? 0);
+
     const planned = planMovement(
       asset,
       input,
       { movementId: this.ids.next(), performedById: actor.id },
       this.clock.now(),
+      catalog,
     );
 
     const photos =

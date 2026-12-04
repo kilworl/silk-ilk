@@ -19,7 +19,7 @@ export class GetAlertsUseCase {
   async execute(actor: Actor): Promise<AlertsReport> {
     authorize(actor, 'alert:read');
     const [candidates, summary] = await Promise.all([
-      this.assets.listByStatus(['en_uso', 'mantenimiento']),
+      this.assets.listByStatus(['en_uso', 'prestado', 'mantenimiento']),
       this.assets.countByStatus(),
     ]);
     return { alerts: computeAlerts(candidates, this.clock.now(), this.thresholds), summary };

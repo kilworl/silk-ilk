@@ -42,7 +42,7 @@ class _AssetDetail extends ConsumerWidget {
     final catalog = ref.watch(catalogProvider).value;
     final role = ref.watch(authControllerProvider).value?.user.role;
     final history = ref.watch(assetHistoryProvider(asset.id));
-    final allowed = MovementType.allowedFor(asset.status);
+    final allowed = catalog?.allowedFor(asset.status) ?? MovementType.allowedFor(asset.status);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -88,7 +88,7 @@ class _AssetDetail extends ConsumerWidget {
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.history),
-                          title: Text(m.type.label),
+                          title: Text(catalog?.movementType(m.type.apiValue).label ?? m.type.label),
                           subtitle: Text(
                             [
                               formatDateTime(m.occurredAt),

@@ -2,7 +2,6 @@
 
 import { revalidatePath } from 'next/cache';
 import { registerMovement } from '@/application/use-cases/register-movement';
-import type { MovementType } from '@/domain/movement';
 import { AppError } from '@/domain/errors';
 import { getContainer } from '@/infrastructure/container';
 
@@ -17,13 +16,17 @@ export async function presignUploadAction(contentType: string, byteSize: number)
   return assets.presign({ contentType, byteSize });
 }
 
+/**
+ * Los tipos permitidos se consultan al servidor en cada envío: el navegador solo
+ * manda el código elegido, nunca la definición.
+ */
 export async function registerMovementAction(
-  allowed: MovementType[],
   raw: Record<string, unknown>,
 ): Promise<MovementFormState> {
   const { assets } = await getContainer();
   try {
-    const result = await registerMovement({ assets }, raw, allowed);
+    const { allowedMovementTypes } = await assets.get(String(raw.assetId ?? ''));
+    const result = await registerMovement({ assets }, raw, allowedMovementTypes);
     if (!result.ok) return { errors: result.errors };
   } catch (error) {
     return {

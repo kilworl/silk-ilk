@@ -4,6 +4,7 @@ import type {
   AssetRepository,
   AuditLogRepository,
   MovementRepository,
+  MovementTypeRepository,
   ProjectRepository,
   UserRepository,
 } from './application/ports/repositories.js';
@@ -18,6 +19,7 @@ import type {
   TokenIssuer,
 } from './application/ports/services.js';
 import { AuditTrail } from './application/services/audit-trail.js';
+import { MovementTypeCatalog } from './application/services/movement-type-catalog.js';
 import { CreateAssetUseCase } from './application/use-cases/create-asset.js';
 import {
   ExportAssetHistoryUseCase,
@@ -35,6 +37,11 @@ import { ListAuditLogUseCase } from './application/use-cases/list-audit-log.js';
 import { ListUsersUseCase } from './application/use-cases/list-users.js';
 import { LoginUseCase } from './application/use-cases/login.js';
 import { CreateUserUseCase, UpdateUserUseCase } from './application/use-cases/manage-users.js';
+import {
+  CreateMovementTypeUseCase,
+  ListMovementTypesUseCase,
+  UpdateMovementTypeUseCase,
+} from './application/use-cases/movement-types.js';
 import { PresignUploadUseCase } from './application/use-cases/presign-upload.js';
 import {
   CreateProjectUseCase,
@@ -47,6 +54,7 @@ import { SyncMovementsUseCase } from './application/use-cases/sync-movements.js'
 export interface Dependencies {
   assets: AssetRepository;
   movements: MovementRepository;
+  movementTypes: MovementTypeRepository;
   projects: ProjectRepository;
   users: UserRepository;
   hasher: PasswordHasher;
@@ -64,6 +72,7 @@ export interface Dependencies {
 /** Composition root: aquí (y solo aquí) se conectan casos de uso con sus adaptadores. */
 export const createUseCases = (d: Dependencies) => {
   const audit = new AuditTrail(d.auditLog, d.ids, d.clock);
+  const movementTypes = new MovementTypeCatalog(d.movementTypes);
   const registerMovement = new RegisterMovementUseCase(
     d.assets,
     d.movements,
@@ -72,6 +81,7 @@ export const createUseCases = (d: Dependencies) => {
     d.ids,
     d.clock,
     audit,
+    movementTypes,
     d.storage,
     d.images,
   );
@@ -87,7 +97,10 @@ export const createUseCases = (d: Dependencies) => {
     getImportTemplate: new GetImportTemplateUseCase(d.spreadsheet),
     listAuditLog: new ListAuditLogUseCase(d.auditLog, d.users),
     listAssets: new ListAssetsUseCase(d.assets),
-    getAsset: new GetAssetUseCase(d.assets),
+    getAsset: new GetAssetUseCase(d.assets, movementTypes),
+    listMovementTypes: new ListMovementTypesUseCase(movementTypes),
+    createMovementType: new CreateMovementTypeUseCase(d.movementTypes, d.ids, audit),
+    updateMovementType: new UpdateMovementTypeUseCase(d.movementTypes, audit),
     getAssetHistory,
     registerMovement,
     syncMovements: new SyncMovementsUseCase(registerMovement),
@@ -103,6 +116,7 @@ export const createUseCases = (d: Dependencies) => {
     exportAssetHistory: new ExportAssetHistoryUseCase(getAssetHistory, d.renderer, async () => ({
       ...(await lookups()),
       assetCode: async (id: string) => (await d.assets.findById(id))?.code ?? id,
+      movementTypes: await movementTypes.list(),
     })),
   };
 };

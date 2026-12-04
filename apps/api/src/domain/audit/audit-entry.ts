@@ -5,6 +5,8 @@ export const AUDIT_ACTIONS = [
   'asset.create',
   'asset.import',
   'movement.create',
+  'movement_type.create',
+  'movement_type.update',
   'project.create',
   'project.update',
   'user.create',
@@ -12,7 +14,13 @@ export const AUDIT_ACTIONS = [
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_ENTITY_TYPES = ['asset', 'movement', 'project', 'user'] as const;
+export const AUDIT_ENTITY_TYPES = [
+  'asset',
+  'movement',
+  'movement_type',
+  'project',
+  'user',
+] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
 /** Fotografía serializable del estado de una entidad (antes o después del cambio). */

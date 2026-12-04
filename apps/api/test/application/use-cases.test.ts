@@ -16,6 +16,7 @@ import {
 import {
   FixedClock,
   InMemoryAssetRepository,
+  makeMovementTypes,
   InMemoryMovementRepository,
   InMemoryProjectRepository,
   InMemoryUserRepository,
@@ -50,6 +51,7 @@ const setup = () => {
     ids,
     clock,
     audit.trail,
+    makeMovementTypes().catalog,
   );
   return {
     assets,
@@ -58,7 +60,7 @@ const setup = () => {
     clock,
     createAsset: new CreateAssetUseCase(assets, ids, clock, audit.trail),
     listAssets: new ListAssetsUseCase(assets),
-    getAsset: new GetAssetUseCase(assets),
+    getAsset: new GetAssetUseCase(assets, makeMovementTypes().catalog),
     history: new GetAssetHistoryUseCase(assets, movements),
     register,
     sync: new SyncMovementsUseCase(register),

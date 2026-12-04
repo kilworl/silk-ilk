@@ -1,11 +1,17 @@
 import { assetQrPayload, type Asset } from '@/domain/asset';
 import {
-  MOVEMENT_LABEL,
+  movementTypeName,
   wasRegisteredOffline,
   type Movement,
   type MovementType,
+  type MovementTypeDefinition,
 } from '@/domain/movement';
-import type { AssetGateway, CatalogGateway, QrEncoder } from '../ports/gateways';
+import type {
+  AssetGateway,
+  CatalogGateway,
+  MovementTypeGateway,
+  QrEncoder,
+} from '../ports/gateways';
 import { buildLookup } from './lookup';
 
 export interface TimelineEntry {
@@ -27,7 +33,7 @@ export interface AssetDetail {
   asset: Asset;
   projectName: string | null;
   responsibleName: string | null;
-  allowedMovements: MovementType[];
+  allowedMovements: MovementTypeDefinition[];
   timeline: TimelineEntry[];
   qrSvg: string;
 }
@@ -35,10 +41,11 @@ export interface AssetDetail {
 export const toTimeline = (
   movements: Movement[],
   lookup: ReturnType<typeof buildLookup>,
+  types: readonly MovementTypeDefinition[] = [],
 ): TimelineEntry[] =>
   movements.map((m) => ({
     id: m.id,
-    label: MOVEMENT_LABEL[m.type],
+    label: movementTypeName(types, m.type),
     type: m.type,
     occurredAt: m.occurredAt,
     project: lookup.project(m.toProjectId ?? m.fromProjectId)?.name ?? null,
@@ -53,22 +60,28 @@ export const toTimeline = (
   }));
 
 export const getAssetDetail = async (
-  deps: { assets: AssetGateway; catalog: CatalogGateway; qr: QrEncoder },
+  deps: {
+    assets: AssetGateway;
+    catalog: CatalogGateway;
+    movementTypes: MovementTypeGateway;
+    qr: QrEncoder;
+  },
   id: string,
 ): Promise<AssetDetail> => {
-  const [{ asset, allowedMovements }, movements, projects, users] = await Promise.all([
+  const [{ asset, allowedMovementTypes }, movements, projects, users, types] = await Promise.all([
     deps.assets.get(id),
     deps.assets.history(id),
     deps.catalog.projects(),
     deps.catalog.users(),
+    deps.movementTypes.list(),
   ]);
   const lookup = buildLookup(projects, users);
   return {
     asset,
-    allowedMovements,
+    allowedMovements: allowedMovementTypes,
     projectName: lookup.project(asset.currentProjectId)?.name ?? null,
     responsibleName: lookup.user(asset.currentResponsibleId)?.name ?? null,
-    timeline: toTimeline(movements, lookup),
+    timeline: toTimeline(movements, lookup, types),
     qrSvg: await deps.qr.toSvg(assetQrPayload(asset.code)),
   };
 };

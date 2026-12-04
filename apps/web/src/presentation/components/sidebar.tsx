@@ -34,6 +34,12 @@ export function Sidebar({ user }: { user: User }) {
               Proyectos
             </Link>
             <Link
+              href="/tipos-movimiento"
+              className="rounded-md px-3 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
+            >
+              Tipos de movimiento
+            </Link>
+            <Link
               href="/usuarios"
               className="rounded-md px-3 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
             >

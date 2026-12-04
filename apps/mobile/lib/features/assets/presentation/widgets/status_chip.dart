@@ -10,7 +10,10 @@ class StatusChip extends StatelessWidget {
   static Color colorFor(AssetStatus s) => switch (s) {
     AssetStatus.disponible => const Color(0xFF047857),
     AssetStatus.enUso => const Color(0xFF0369A1),
+    AssetStatus.prestado => const Color(0xFF6D28D9),
     AssetStatus.mantenimiento => const Color(0xFFB45309),
+    AssetStatus.danado => const Color(0xFFB91C1C),
+    AssetStatus.perdido => const Color(0xFFBE185D),
     AssetStatus.baja => const Color(0xFF475569),
   };
 

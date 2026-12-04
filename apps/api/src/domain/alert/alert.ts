@@ -41,7 +41,7 @@ export const computeAlerts = (assets: Asset[], now: Date, thresholds: AlertThres
     };
     const since = asset.lastMovementAt ?? asset.createdAt;
 
-    if (asset.status === 'en_uso') {
+    if (asset.status === 'en_uso' || asset.status === 'prestado') {
       if (asset.expectedReturnAt && asset.expectedReturnAt < now) {
         alerts.push({
           ...base,
@@ -49,7 +49,10 @@ export const computeAlerts = (assets: Asset[], now: Date, thresholds: AlertThres
           days: daysBetween(asset.expectedReturnAt, now),
           since: asset.expectedReturnAt,
         });
-      } else if (daysBetween(since, now) > thresholds.prolongedUseDays) {
+      } else if (
+        asset.status === 'en_uso' &&
+        daysBetween(since, now) > thresholds.prolongedUseDays
+      ) {
         alerts.push({ ...base, type: 'uso_prolongado', days: daysBetween(since, now), since });
       }
     }

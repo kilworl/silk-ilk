@@ -17,6 +17,7 @@ import { buildObjectKey } from '../../src/domain/movement/photo.js';
 import {
   FixedClock,
   InMemoryAssetRepository,
+  makeMovementTypes,
   InMemoryMovementRepository,
   InMemoryProjectRepository,
   InMemoryUserRepository,
@@ -66,6 +67,7 @@ const setup = () => {
       ids,
       clock,
       audit.trail,
+      makeMovementTypes().catalog,
       storage,
       fakeImages,
     ),

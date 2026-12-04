@@ -55,8 +55,8 @@ class RegisterMovement {
       assetCode: p.asset.code,
       type: p.type,
       occurredAt: now,
-      projectId: p.type.assigns ? p.projectId : null,
-      responsibleId: p.type.assigns ? p.responsibleId : null,
+      projectId: p.type.projectRule == FieldRule.hidden ? null : p.projectId,
+      responsibleId: p.type.responsibleRule == FieldRule.hidden ? null : p.responsibleId,
       location: _clean(p.location),
       latitude: gps?.latitude,
       longitude: gps?.longitude,
@@ -65,12 +65,18 @@ class RegisterMovement {
     );
 
     final outcome = await _movements.submit(movement);
+    // Misma proyección que el backend: "sin cambio" conserva la asignación,
+    // un estado "en manos de alguien" la fija y cualquier otro la libera.
+    final to = p.type.to;
+    final unchanged = to == null;
     await _assets.saveLocal(
       p.asset.projectWith(
-        status: p.type.to,
-        projectId: movement.projectId,
-        responsibleId: movement.responsibleId,
-        location: movement.location ?? (p.type.to == AssetStatus.disponible ? 'Bodega' : null),
+        status: to ?? p.asset.status,
+        projectId: unchanged ? p.asset.currentProjectId : (p.type.holds ? movement.projectId : null),
+        responsibleId: unchanged
+            ? p.asset.currentResponsibleId
+            : (p.type.holds ? movement.responsibleId : null),
+        location: movement.location ?? (to == AssetStatus.disponible ? 'Bodega' : null),
         at: now,
       ),
     );
@@ -84,10 +90,19 @@ class RegisterMovement {
         code: 'INVALID_TRANSITION',
       );
     }
-    if (p.type.assigns && (p.projectId == null || p.responsibleId == null)) {
-      throw const BusinessFailure('Selecciona el proyecto y el responsable.');
+    if (p.type.requiresProject && p.projectId == null) {
+      throw const BusinessFailure('Selecciona el proyecto.');
     }
-    if (p.type == MovementType.traslado &&
+    if (p.type.requiresResponsible && p.responsibleId == null) {
+      throw const BusinessFailure('Selecciona el responsable.');
+    }
+    if (p.type.requiresPhotos && p.photoPaths.isEmpty) {
+      throw BusinessFailure(
+        '"${p.type.label}" exige al menos una foto de evidencia.',
+        code: 'PHOTOS_REQUIRED',
+      );
+    }
+    if (p.type.apiValue == 'traslado' &&
         p.projectId == p.asset.currentProjectId &&
         p.responsibleId == p.asset.currentResponsibleId) {
       throw const BusinessFailure('El traslado debe cambiar el proyecto o el responsable.');

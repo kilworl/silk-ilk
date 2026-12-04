@@ -14,6 +14,7 @@ import { ExcelJsSpreadsheetGateway } from '../../src/infrastructure/reports/exce
 import {
   FixedClock,
   InMemoryAssetRepository,
+  makeMovementTypes,
   InMemoryMovementRepository,
   InMemoryProjectRepository,
   InMemoryUserRepository,
@@ -64,6 +65,7 @@ const setup = () => {
       ids,
       clock,
       audit.trail,
+      makeMovementTypes().catalog,
     ),
     updateUser: new UpdateUserUseCase(users, fakeHasher, audit.trail),
     listAudit: new ListAuditLogUseCase(audit.log, users),

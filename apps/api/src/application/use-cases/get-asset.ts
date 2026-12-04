@@ -1,17 +1,28 @@
 import { parseAssetQr, type Asset } from '../../domain/asset/asset.js';
-import { allowedMovements, type MovementType } from '../../domain/movement/movement.js';
+import type { MovementType } from '../../domain/movement/movement.js';
+import {
+  allowedMovementTypes,
+  type MovementTypeDefinition,
+} from '../../domain/movement/movement-type.js';
 import { NotFoundError, ValidationError } from '../../domain/shared/errors.js';
 import type { AssetRepository } from '../ports/repositories.js';
 import type { Actor } from '../ports/services.js';
+import type { MovementTypeCatalog } from '../services/movement-type-catalog.js';
 import { authorize } from './authorize.js';
 
 export interface AssetDetail {
   asset: Asset;
+  /** Códigos permitidos (compatibles con clientes anteriores). */
   allowedMovements: MovementType[];
+  /** Definiciones completas: nombre y requisitos, para armar el formulario. */
+  allowedMovementTypes: MovementTypeDefinition[];
 }
 
 export class GetAssetUseCase {
-  constructor(private readonly assets: AssetRepository) {}
+  constructor(
+    private readonly assets: AssetRepository,
+    private readonly types: MovementTypeCatalog,
+  ) {}
 
   async byId(actor: Actor, id: string): Promise<AssetDetail> {
     authorize(actor, 'asset:read');
@@ -26,8 +37,13 @@ export class GetAssetUseCase {
     return this.toDetail(await this.assets.findByCode(code));
   }
 
-  private toDetail(asset: Asset | null): AssetDetail {
+  private async toDetail(asset: Asset | null): Promise<AssetDetail> {
     if (!asset) throw new NotFoundError('Activo no encontrado.');
-    return { asset, allowedMovements: allowedMovements(asset.status) };
+    const allowed = allowedMovementTypes(await this.types.list(), asset.status);
+    return {
+      asset,
+      allowedMovements: allowed.map((t) => t.code),
+      allowedMovementTypes: allowed,
+    };
   }
 }

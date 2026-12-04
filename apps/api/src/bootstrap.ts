@@ -7,6 +7,7 @@ import { ExcelJsSpreadsheetGateway } from './infrastructure/reports/exceljs-spre
 import { DrizzleAssetRepository } from './infrastructure/repositories/drizzle-asset-repository.js';
 import { DrizzleAuditLogRepository } from './infrastructure/repositories/drizzle-audit-log-repository.js';
 import { DrizzleMovementRepository } from './infrastructure/repositories/drizzle-movement-repository.js';
+import { DrizzleMovementTypeRepository } from './infrastructure/repositories/drizzle-movement-type-repository.js';
 import { DrizzleProjectRepository } from './infrastructure/repositories/drizzle-project-repository.js';
 import { DrizzleUserRepository } from './infrastructure/repositories/drizzle-user-repository.js';
 import { BcryptPasswordHasher } from './infrastructure/security/bcrypt-password-hasher.js';
@@ -31,6 +32,7 @@ export const bootstrap = async (
       createUseCases({
         assets: new DrizzleAssetRepository(db),
         movements: new DrizzleMovementRepository(db),
+        movementTypes: new DrizzleMovementTypeRepository(db),
         projects: new DrizzleProjectRepository(db),
         users: new DrizzleUserRepository(db),
         hasher: new BcryptPasswordHasher(),

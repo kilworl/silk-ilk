@@ -5,7 +5,6 @@ import { getAssetDetail } from '@/application/use-cases/get-asset-detail';
 import { ASSET_TYPE_LABEL } from '@/domain/asset';
 import { canExport, canRegisterMovements } from '@/domain/catalog';
 import { AppError } from '@/domain/errors';
-import { MOVEMENT_LABEL } from '@/domain/movement';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
 import { ExportLinks } from '@/presentation/components/export-links';
 import { formatDateTime } from '@/presentation/components/format';
@@ -67,8 +66,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<'/ac
             <StatusBadge status={asset.status} />
             {detail.allowedMovements.length > 0 && (
               <span className="text-xs text-slate-500">
-                Movimientos posibles:{' '}
-                {detail.allowedMovements.map((m) => MOVEMENT_LABEL[m]).join(', ')}
+                Movimientos posibles: {detail.allowedMovements.map((m) => m.name).join(', ')}
               </span>
             )}
           </div>

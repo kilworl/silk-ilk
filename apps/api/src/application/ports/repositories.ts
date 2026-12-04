@@ -1,6 +1,7 @@
 import type { Asset, AssetStatus, AssetType } from '../../domain/asset/asset.js';
 import type { AuditAction, AuditEntityType, AuditEntry } from '../../domain/audit/audit-entry.js';
 import type { Movement } from '../../domain/movement/movement.js';
+import type { MovementTypeDefinition } from '../../domain/movement/movement-type.js';
 import type { MovementPhoto } from '../../domain/movement/photo.js';
 import type { Project } from '../../domain/project/project.js';
 import type { Role, User } from '../../domain/user/user.js';
@@ -56,6 +57,15 @@ export interface MovementRepository {
     expectedVersion: number,
     photos?: MovementPhoto[],
   ): Promise<void>;
+}
+
+/** Solo guarda los tipos personalizados; los del sistema viven en el dominio. */
+export interface MovementTypeRepository {
+  listCustom(): Promise<MovementTypeDefinition[]>;
+  findById(id: string): Promise<MovementTypeDefinition | null>;
+  findByCode(code: string): Promise<MovementTypeDefinition | null>;
+  create(type: MovementTypeDefinition): Promise<void>;
+  update(type: MovementTypeDefinition): Promise<void>;
 }
 
 export interface ProjectRepository {

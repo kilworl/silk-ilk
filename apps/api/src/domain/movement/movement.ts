@@ -1,15 +1,15 @@
-import type { Asset, AssetStatus } from '../asset/asset.js';
+import { isAssignedStatus, type Asset, type AssetStatus } from '../asset/asset.js';
 import type { MovementPhoto } from './photo.js';
+import {
+  allowedMovementTypes,
+  BUILT_IN_MOVEMENT_TYPES,
+  findMovementType,
+  type MovementType,
+  type MovementTypeDefinition,
+} from './movement-type.js';
 import { ConflictError, InvalidTransitionError, ValidationError } from '../shared/errors.js';
 
-export const MOVEMENT_TYPES = [
-  'salida',
-  'traslado',
-  'devolucion',
-  'envio_mantenimiento',
-  'retorno_mantenimiento',
-] as const;
-export type MovementType = (typeof MOVEMENT_TYPES)[number];
+export type { MovementType } from './movement-type.js';
 
 export interface Movement {
   id: string;
@@ -48,24 +48,11 @@ export interface MovementRequest {
   occurredAt: Date;
 }
 
-interface TransitionRule {
-  from: readonly AssetStatus[];
-  to: AssetStatus;
-  /** Si el movimiento deja el activo asignado a un proyecto y responsable. */
-  assigns: boolean;
-}
-
-/** Máquina de estados del activo. Única fuente de verdad de qué movimiento es válido. */
-export const TRANSITIONS: Record<MovementType, TransitionRule> = {
-  salida: { from: ['disponible'], to: 'en_uso', assigns: true },
-  traslado: { from: ['en_uso'], to: 'en_uso', assigns: true },
-  devolucion: { from: ['en_uso'], to: 'disponible', assigns: false },
-  envio_mantenimiento: { from: ['disponible', 'en_uso'], to: 'mantenimiento', assigns: false },
-  retorno_mantenimiento: { from: ['mantenimiento'], to: 'disponible', assigns: false },
-};
-
-export const allowedMovements = (status: AssetStatus): MovementType[] =>
-  MOVEMENT_TYPES.filter((type) => TRANSITIONS[type].from.includes(status));
+/** Códigos de los movimientos que se pueden registrar sobre un activo en `status`. */
+export const allowedMovements = (
+  status: AssetStatus,
+  catalog: readonly MovementTypeDefinition[] = BUILT_IN_MOVEMENT_TYPES,
+): MovementType[] => allowedMovementTypes(catalog, status).map((t) => t.code);
 
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 
@@ -83,11 +70,13 @@ export const planMovement = (
   request: MovementRequest,
   ids: { movementId: string; performedById: string },
   now: Date,
+  catalog: readonly MovementTypeDefinition[] = BUILT_IN_MOVEMENT_TYPES,
 ): PlannedMovement => {
-  const rule = TRANSITIONS[request.type];
-  if (!rule) throw new ValidationError('Tipo de movimiento inválido.');
+  const type = findMovementType(catalog, request.type);
+  if (!type) throw new ValidationError('Tipo de movimiento inválido.');
+  if (!type.active) throw new ValidationError(`El tipo "${type.name}" está desactivado.`);
 
-  if (!rule.from.includes(asset.status)) {
+  if (!type.fromStatuses.includes(asset.status)) {
     throw new InvalidTransitionError(
       `No se puede registrar "${request.type}" sobre un activo en estado "${asset.status}".`,
     );
@@ -107,9 +96,11 @@ export const planMovement = (
   const projectId = request.projectId ?? null;
   const responsibleId = request.responsibleId ?? null;
 
-  if (rule.assigns) {
-    if (!projectId) throw new ValidationError('El movimiento requiere un proyecto destino.');
-    if (!responsibleId) throw new ValidationError('El movimiento requiere un responsable.');
+  if (type.requiresProject && !projectId) {
+    throw new ValidationError('El movimiento requiere un proyecto destino.');
+  }
+  if (type.requiresResponsible && !responsibleId) {
+    throw new ValidationError('El movimiento requiere un responsable.');
   }
 
   if (
@@ -120,8 +111,18 @@ export const planMovement = (
     throw new ValidationError('El traslado debe cambiar el proyecto o el responsable.');
   }
 
+  const toStatus: AssetStatus = type.toStatus ?? asset.status;
+  const unchanged = type.toStatus === null;
+  const holds = !unchanged && isAssignedStatus(toStatus);
+
   const location =
-    request.location?.trim() || (rule.to === 'disponible' ? 'Bodega' : asset.location);
+    request.location?.trim() || (type.toStatus === 'disponible' ? 'Bodega' : asset.location);
+
+  // "Sin cambio" deja intacta la asignación; un estado "en manos de alguien" la fija;
+  // cualquier otro (bodega, mantenimiento, daño, pérdida, baja) la libera.
+  const nextProjectId = unchanged ? asset.currentProjectId : holds ? projectId : null;
+  const nextResponsibleId = unchanged ? asset.currentResponsibleId : holds ? responsibleId : null;
+  const expectedReturnAt = holds ? (request.expectedReturnAt ?? null) : null;
 
   const movement: Movement = {
     id: ids.movementId,
@@ -129,19 +130,16 @@ export const planMovement = (
     assetId: asset.id,
     type: request.type,
     fromStatus: asset.status,
-    toStatus: rule.to,
+    toStatus,
     fromProjectId: asset.currentProjectId,
-    toProjectId: rule.assigns ? projectId : null,
-    responsibleId: rule.assigns ? responsibleId : (responsibleId ?? null),
+    toProjectId: nextProjectId,
+    responsibleId: holds ? responsibleId : (responsibleId ?? null),
     performedById: ids.performedById,
     location,
     latitude: request.latitude ?? null,
     longitude: request.longitude ?? null,
     notes: request.notes?.trim() || null,
-    expectedReturnAt:
-      request.type === 'salida' || request.type === 'traslado'
-        ? (request.expectedReturnAt ?? null)
-        : null,
+    expectedReturnAt,
     occurredAt: request.occurredAt,
     recordedAt: now,
     photos: [],
@@ -149,11 +147,11 @@ export const planMovement = (
 
   const updated: Asset = {
     ...asset,
-    status: rule.to,
-    currentProjectId: rule.assigns ? projectId : null,
-    currentResponsibleId: rule.assigns ? responsibleId : null,
+    status: toStatus,
+    currentProjectId: nextProjectId,
+    currentResponsibleId: nextResponsibleId,
     location,
-    expectedReturnAt: movement.expectedReturnAt,
+    expectedReturnAt: unchanged ? asset.expectedReturnAt : expectedReturnAt,
     lastMovementAt: request.occurredAt,
     version: asset.version + 1,
     updatedAt: now,

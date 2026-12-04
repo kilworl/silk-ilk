@@ -1,10 +1,12 @@
 import { AuditTrail } from '../../src/application/services/audit-trail.js';
+import { MovementTypeCatalog } from '../../src/application/services/movement-type-catalog.js';
 import type {
   AssetFilter,
   AssetRepository,
   AuditFilter,
   AuditLogRepository,
   MovementRepository,
+  MovementTypeRepository,
   Page,
   ProjectRepository,
   UserRepository,
@@ -26,6 +28,7 @@ import {
 } from '../../src/domain/asset/asset.js';
 import type { AuditEntry } from '../../src/domain/audit/audit-entry.js';
 import type { Movement } from '../../src/domain/movement/movement.js';
+import type { MovementTypeDefinition } from '../../src/domain/movement/movement-type.js';
 import type { Project } from '../../src/domain/project/project.js';
 import { ConflictError } from '../../src/domain/shared/errors.js';
 import type { Role, User } from '../../src/domain/user/user.js';
@@ -141,6 +144,31 @@ export class InMemoryMovementRepository implements MovementRepository {
     this.items.push({ ...movement, photos: photos ?? [] });
   }
 }
+
+export class InMemoryMovementTypeRepository implements MovementTypeRepository {
+  readonly items = new Map<string, MovementTypeDefinition>();
+  async listCustom() {
+    return [...this.items.values()];
+  }
+  async findById(id: string) {
+    return this.items.get(id) ?? null;
+  }
+  async findByCode(code: string) {
+    return [...this.items.values()].find((t) => t.code === code) ?? null;
+  }
+  async create(type: MovementTypeDefinition) {
+    this.items.set(type.id, type);
+  }
+  async update(type: MovementTypeDefinition) {
+    this.items.set(type.id, type);
+  }
+}
+
+/** Catálogo (sistema + personalizados) respaldado por memoria. */
+export const makeMovementTypes = (repo = new InMemoryMovementTypeRepository()) => ({
+  repo,
+  catalog: new MovementTypeCatalog(repo),
+});
 
 export class InMemoryProjectRepository implements ProjectRepository {
   readonly items = new Map<string, Project>();

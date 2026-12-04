@@ -4,6 +4,8 @@ export const AUDIT_ACTIONS = [
   'asset.create',
   'asset.import',
   'movement.create',
+  'movement_type.create',
+  'movement_type.update',
   'project.create',
   'project.update',
   'user.create',
@@ -11,7 +13,7 @@ export const AUDIT_ACTIONS = [
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_ENTITIES = ['asset', 'movement', 'project', 'user'] as const;
+export const AUDIT_ENTITIES = ['asset', 'movement', 'movement_type', 'project', 'user'] as const;
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number];
 
 export interface AuditEntry {
@@ -32,6 +34,8 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   'asset.create': 'Creó activo',
   'asset.import': 'Importó activo (Excel)',
   'movement.create': 'Registró movimiento',
+  'movement_type.create': 'Creó tipo de movimiento',
+  'movement_type.update': 'Editó tipo de movimiento',
   'project.create': 'Creó proyecto',
   'project.update': 'Editó proyecto',
   'user.create': 'Creó usuario',
@@ -41,6 +45,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
 export const AUDIT_ENTITY_LABEL: Record<AuditEntity, string> = {
   asset: 'Activo',
   movement: 'Movimiento',
+  movement_type: 'Tipo de movimiento',
   project: 'Proyecto',
   user: 'Usuario',
 };

@@ -10,6 +10,9 @@ export const ASSET_TYPE_LABEL: Record<AssetType, string> = {
 export const ASSET_STATUS_LABEL: Record<AssetStatus, string> = {
   disponible: 'Disponible',
   en_uso: 'En uso',
+  prestado: 'Prestado',
   mantenimiento: 'Mantenimiento',
+  danado: 'Dañado',
+  perdido: 'Perdido',
   baja: 'De baja',
 };

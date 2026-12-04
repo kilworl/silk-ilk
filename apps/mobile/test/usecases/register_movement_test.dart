@@ -82,4 +82,77 @@ void main() {
       throwsA(isA<BusinessFailure>()),
     );
   });
+
+  test('préstamo: pide responsable, el proyecto es opcional y el activo queda prestado', () async {
+    when(() => movements.submit(any())).thenAnswer((_) async => SubmitOutcome.synced);
+    expect(
+      () => register(const RegisterMovementParams(asset: availableAsset, type: MovementType.prestamo)),
+      throwsA(isA<BusinessFailure>()),
+    );
+
+    await register(
+      const RegisterMovementParams(asset: availableAsset, type: MovementType.prestamo, responsibleId: 'u2'),
+    );
+    final projected = verify(() => assets.saveLocal(captureAny())).captured.single as Asset;
+    expect(projected.status, AssetStatus.prestado);
+    expect(projected.currentResponsibleId, 'u2');
+    expect(projected.currentProjectId, isNull);
+  });
+
+  test('reporte de daño exige foto y deja el activo dañado y sin asignación', () async {
+    when(() => movements.submit(any())).thenAnswer((_) async => SubmitOutcome.queued);
+    expect(
+      () => register(const RegisterMovementParams(asset: availableAsset, type: MovementType.reporteDano)),
+      throwsA(isA<BusinessFailure>().having((f) => f.code, 'code', 'PHOTOS_REQUIRED')),
+    );
+    verifyNever(() => movements.submit(any()));
+
+    await register(
+      const RegisterMovementParams(
+        asset: availableAsset,
+        type: MovementType.reporteDano,
+        photoPaths: ['/tmp/foto.jpg'],
+      ),
+    );
+    final sent = verify(() => movements.submit(captureAny())).captured.single as PendingMovement;
+    expect(sent.localPhotoPaths, ['/tmp/foto.jpg']);
+    final projected = verify(() => assets.saveLocal(captureAny())).captured.single as Asset;
+    expect(projected.status, AssetStatus.danado);
+  });
+
+  test('inspección (sin cambio de estado) conserva estado y asignación', () async {
+    when(() => movements.submit(any())).thenAnswer((_) async => SubmitOutcome.synced);
+    const inUse = Asset(
+      id: 'asset-2',
+      code: 'AND-000002',
+      type: AssetType.andamio,
+      name: 'Cuerpo',
+      status: AssetStatus.enUso,
+      currentProjectId: 'p1',
+      currentResponsibleId: 'u1',
+    );
+    await register(
+      const RegisterMovementParams(asset: inUse, type: MovementType.inspeccion, photoPaths: ['/tmp/a.jpg']),
+    );
+    final projected = verify(() => assets.saveLocal(captureAny())).captured.single as Asset;
+    expect(projected.status, AssetStatus.enUso);
+    expect(projected.currentProjectId, 'p1');
+    expect(projected.currentResponsibleId, 'u1');
+  });
+
+  test('un tipo personalizado del administrador se registra con su código', () async {
+    when(() => movements.submit(any())).thenAnswer((_) async => SubmitOutcome.queued);
+    const custom = MovementType(
+      apiValue: 'cuarentena',
+      label: 'Cuarentena',
+      from: [AssetStatus.disponible],
+      to: AssetStatus.mantenimiento,
+      system: false,
+    );
+    await register(const RegisterMovementParams(asset: availableAsset, type: custom));
+    final sent = verify(() => movements.submit(captureAny())).captured.single as PendingMovement;
+    expect(sent.type.apiValue, 'cuarentena');
+    final projected = verify(() => assets.saveLocal(captureAny())).captured.single as Asset;
+    expect(projected.status, AssetStatus.mantenimiento);
+  });
 }

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Project, User } from '@/domain/catalog';
-import { MOVEMENT_LABEL, type MovementType } from '@/domain/movement';
+import { fieldsFor, type MovementTypeDefinition } from '@/domain/movement';
 import { presignUploadAction, registerMovementAction } from '../actions/movement-actions';
 
 const input =
@@ -15,17 +15,18 @@ export function RegisterMovementForm({
   users,
 }: {
   assetId: string;
-  allowed: MovementType[];
+  allowed: MovementTypeDefinition[];
   projects: Project[];
   users: User[];
 }) {
-  const [type, setType] = useState<MovementType>(allowed[0] ?? 'salida');
+  const [code, setCode] = useState<string>(allowed[0]?.code ?? '');
   const [message, setMessage] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
-  const assigns = type === 'salida' || type === 'traslado';
+  const selected = allowed.find((t) => t.code === code) ?? allowed[0];
 
-  if (allowed.length === 0) return null;
+  if (allowed.length === 0 || !selected) return null;
+  const fields = fieldsFor(selected);
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -49,7 +50,7 @@ export function RegisterMovementForm({
         if (!uploaded.ok) throw new Error('No se pudo subir la foto.');
         photoKeys.push(signed.key);
       }
-      const result = await registerMovementAction(allowed, {
+      const result = await registerMovementAction({
         assetId,
         type: data.get('type'),
         projectId: data.get('projectId') || undefined,
@@ -67,7 +68,7 @@ export function RegisterMovementForm({
         return;
       }
       form.reset();
-      setType(allowed[0] ?? 'salida');
+      setCode(allowed[0]?.code ?? '');
       setMessage('Movimiento registrado.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'No se pudo registrar el movimiento.');
@@ -93,55 +94,82 @@ export function RegisterMovementForm({
         Tipo
         <select
           name="type"
-          value={type}
-          onChange={(e) => setType(e.target.value as MovementType)}
+          value={selected.code}
+          onChange={(e) => setCode(e.target.value)}
           className={input}
         >
           {allowed.map((t) => (
-            <option key={t} value={t}>
-              {MOVEMENT_LABEL[t]}
+            <option key={t.code} value={t.code}>
+              {t.name}
             </option>
           ))}
         </select>
+        {selected.description && (
+          <span className="mt-1 block text-xs font-normal text-slate-500">
+            {selected.description}
+          </span>
+        )}
         {errors.type && <p className="mt-1 text-xs text-rose-600">{errors.type}</p>}
       </label>
-      {assigns && (
+      {(fields.project !== 'hidden' || fields.responsible !== 'hidden') && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="block text-sm font-medium text-slate-700">
-            Proyecto destino
-            <select name="projectId" required className={input} defaultValue="">
-              <option value="" disabled>
-                Selecciona…
-              </option>
-              {projects
-                .filter((p) => p.active !== false)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} · {p.name}
-                  </option>
-                ))}
-            </select>
-            {errors.projectId && <p className="mt-1 text-xs text-rose-600">{errors.projectId}</p>}
-          </label>
-          <label className="block text-sm font-medium text-slate-700">
-            Responsable
-            <select name="responsibleId" required className={input} defaultValue="">
-              <option value="" disabled>
-                Selecciona…
-              </option>
-              {users
-                .filter((u) => u.active !== false)
-                .map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-            </select>
-            {errors.responsibleId && (
-              <p className="mt-1 text-xs text-rose-600">{errors.responsibleId}</p>
-            )}
-          </label>
+          {fields.project !== 'hidden' && (
+            <label className="block text-sm font-medium text-slate-700">
+              {fields.project === 'required' ? 'Proyecto destino' : 'Proyecto (opcional)'}
+              <select
+                key={`project-${selected.code}`}
+                name="projectId"
+                required={fields.project === 'required'}
+                className={input}
+                defaultValue=""
+              >
+                <option value="" disabled={fields.project === 'required'}>
+                  {fields.project === 'required' ? 'Selecciona…' : 'Sin proyecto'}
+                </option>
+                {projects
+                  .filter((p) => p.active !== false)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code} · {p.name}
+                    </option>
+                  ))}
+              </select>
+              {errors.projectId && <p className="mt-1 text-xs text-rose-600">{errors.projectId}</p>}
+            </label>
+          )}
+          {fields.responsible !== 'hidden' && (
+            <label className="block text-sm font-medium text-slate-700">
+              {fields.responsible === 'required' ? 'Responsable' : 'Responsable (opcional)'}
+              <select
+                key={`responsible-${selected.code}`}
+                name="responsibleId"
+                required={fields.responsible === 'required'}
+                className={input}
+                defaultValue=""
+              >
+                <option value="" disabled={fields.responsible === 'required'}>
+                  {fields.responsible === 'required' ? 'Selecciona…' : 'Sin responsable'}
+                </option>
+                {users
+                  .filter((u) => u.active !== false)
+                  .map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
+                    </option>
+                  ))}
+              </select>
+              {errors.responsibleId && (
+                <p className="mt-1 text-xs text-rose-600">{errors.responsibleId}</p>
+              )}
+            </label>
+          )}
         </div>
+      )}
+      {fields.expectedReturn && (
+        <label className="block text-sm font-medium text-slate-700">
+          Devolución pactada (opcional)
+          <input name="expectedReturnAt" type="date" className={input} />
+        </label>
       )}
       <label className="block text-sm font-medium text-slate-700">
         Ubicación (opcional)
@@ -152,14 +180,19 @@ export function RegisterMovementForm({
         <textarea name="notes" maxLength={500} rows={2} className={input} />
       </label>
       <label className="block text-sm font-medium text-slate-700">
-        Evidencias (hasta 5 fotos)
+        {selected.requiresPhotos
+          ? 'Evidencias (obligatorias, hasta 5 fotos)'
+          : 'Evidencias (hasta 5 fotos)'}
         <input
+          key={`photos-${selected.code}`}
           name="photos"
           type="file"
           accept="image/jpeg,image/png,image/webp"
           multiple
+          required={selected.requiresPhotos}
           className={`${input} file:mr-3`}
         />
+        {errors.photoKeys && <p className="mt-1 text-xs text-rose-600">{errors.photoKeys}</p>}
       </label>
       <button
         disabled={pending}

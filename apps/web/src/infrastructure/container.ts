@@ -8,6 +8,7 @@ import {
   HttpAuditGateway,
   HttpAuthGateway,
   HttpCatalogGateway,
+  HttpMovementTypeGateway,
 } from './http/http-gateways';
 import { qrcodeEncoder } from './qr/qrcode-encoder';
 
@@ -20,6 +21,7 @@ export const getContainer = async () => {
     assets: new HttpAssetGateway(api),
     catalog: new HttpCatalogGateway(api),
     audit: new HttpAuditGateway(api),
+    movementTypes: new HttpMovementTypeGateway(api),
     qr: qrcodeEncoder,
   };
 };

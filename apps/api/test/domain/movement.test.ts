@@ -135,9 +135,28 @@ describe('planMovement', () => {
   });
 
   it('allowedMovements refleja la máquina de estados', () => {
-    expect(allowedMovements('disponible')).toEqual(['salida', 'envio_mantenimiento']);
-    expect(allowedMovements('en_uso')).toEqual(['traslado', 'devolucion', 'envio_mantenimiento']);
-    expect(allowedMovements('mantenimiento')).toEqual(['retorno_mantenimiento']);
+    expect(allowedMovements('disponible')).toEqual([
+      'salida',
+      'envio_mantenimiento',
+      'prestamo',
+      'reporte_dano',
+      'reporte_perdida',
+      'baja',
+      'inspeccion',
+    ]);
+    expect(allowedMovements('en_uso')).toEqual([
+      'traslado',
+      'devolucion',
+      'envio_mantenimiento',
+      'reporte_dano',
+      'reporte_perdida',
+      'inspeccion',
+    ]);
+    expect(allowedMovements('mantenimiento')).toEqual([
+      'retorno_mantenimiento',
+      'baja',
+      'inspeccion',
+    ]);
     expect(allowedMovements('baja')).toEqual([]);
   });
 });

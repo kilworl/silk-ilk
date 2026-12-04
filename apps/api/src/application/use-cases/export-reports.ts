@@ -1,6 +1,7 @@
 import type { Asset } from '../../domain/asset/asset.js';
 import { ASSET_STATUS_LABEL, ASSET_TYPE_LABEL } from './asset-labels.js';
 import type { MovementView } from './get-asset-history.js';
+import type { MovementTypeDefinition } from '../../domain/movement/movement-type.js';
 import type { Project } from '../../domain/project/project.js';
 import type { PublicUser } from '../../domain/user/user.js';
 import type { AssetFilter, AssetRepository, Page } from '../ports/repositories.js';
@@ -18,14 +19,6 @@ const formatDate = (value: Date | string | null | undefined): string => {
     timeStyle: 'short',
     timeZone: 'America/Bogota',
   }).format(date);
-};
-
-const MOVEMENT_LABEL: Record<string, string> = {
-  salida: 'Salida a obra',
-  traslado: 'Traslado',
-  devolucion: 'Devolución a bodega',
-  envio_mantenimiento: 'Envío a mantenimiento',
-  retorno_mantenimiento: 'Retorno de mantenimiento',
 };
 
 export interface ExportFile {
@@ -125,13 +118,14 @@ export class ExportAssetHistoryUseCase {
       projects: Project[];
       users: PublicUser[];
       assetCode: (id: string) => Promise<string>;
+      movementTypes: MovementTypeDefinition[];
     }>,
   ) {}
 
   async execute(actor: Actor, assetId: string, format: ExportFormat): Promise<ExportFile> {
     authorize(actor, 'asset:export');
     const items = await this.history.listAll(actor, assetId);
-    const { projects, users, assetCode } = await this.lookups();
+    const { projects, users, assetCode, movementTypes } = await this.lookups();
     const code = await assetCode(assetId);
     const doc: ExportDocument = {
       title: `Historial ${code}`,
@@ -150,7 +144,7 @@ export class ExportAssetHistoryUseCase {
       ],
       rows: items.map((m: MovementView) => ({
         occurredAt: formatDate(m.occurredAt),
-        type: MOVEMENT_LABEL[m.type] ?? m.type,
+        type: movementTypes.find((t) => t.code === m.type)?.name ?? m.type,
         from: ASSET_STATUS_LABEL[m.fromStatus],
         to: ASSET_STATUS_LABEL[m.toStatus],
         project: projectName(m.toProjectId ?? m.fromProjectId, projects),

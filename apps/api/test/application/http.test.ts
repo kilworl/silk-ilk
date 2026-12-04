@@ -5,6 +5,7 @@ import { buildApp } from '../../src/interfaces/http/app.js';
 import {
   InMemoryAssetRepository,
   InMemoryMovementRepository,
+  InMemoryMovementTypeRepository,
   InMemoryProjectRepository,
   InMemoryUserRepository,
   MemoryObjectStorage,
@@ -48,6 +49,7 @@ describe('API HTTP (in-memory)', () => {
         createUseCases({
           assets,
           movements: new InMemoryMovementRepository(assets),
+          movementTypes: new InMemoryMovementTypeRepository(),
           projects,
           users,
           hasher: fakeHasher,
@@ -88,7 +90,15 @@ describe('API HTTP (in-memory)', () => {
       url: `/api/v1/assets/qr/${asset.code}`,
       headers,
     });
-    expect(scanned.json().allowedMovements).toEqual(['salida', 'envio_mantenimiento']);
+    expect(scanned.json().allowedMovements).toEqual([
+      'salida',
+      'envio_mantenimiento',
+      'prestamo',
+      'reporte_dano',
+      'reporte_perdida',
+      'baja',
+      'inspeccion',
+    ]);
 
     const moved = await app.inject({
       method: 'POST',
@@ -207,5 +217,105 @@ describe('API HTTP (in-memory)', () => {
       payload: Buffer.alloc(0),
     });
     expect(res.statusCode).toBe(400);
+  });
+  it('el admin define tipos de movimiento y los demás roles solo los leen', async () => {
+    const admin = await login('admin@silk.test');
+    const bodega = await login('bodega@silk.test');
+    const body = {
+      code: 'cuarentena_http',
+      name: 'Cuarentena',
+      fromStatuses: ['disponible'],
+      toStatus: 'mantenimiento',
+      requiresResponsible: true,
+    };
+
+    const denied = await app.inject({
+      method: 'POST',
+      url: '/api/v1/movement-types',
+      headers: bodega,
+      payload: body,
+    });
+    expect(denied.statusCode).toBe(403);
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/v1/movement-types',
+      headers: admin,
+      payload: { ...body, code: 'salida' },
+    });
+    expect(invalid.statusCode).toBe(400);
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/movement-types',
+      headers: admin,
+      payload: body,
+    });
+    expect(created.statusCode).toBe(201);
+    const type = created.json();
+    expect(type).toMatchObject({ code: 'cuarentena_http', system: false, active: true });
+
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/v1/movement-types',
+      headers: bodega,
+    });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().items.map((t: { code: string }) => t.code)).toContain('cuarentena_http');
+
+    const asset = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/assets',
+        headers: bodega,
+        payload: { type: 'herramienta', name: 'Taladro de banco' },
+      })
+    ).json();
+    const detail = (
+      await app.inject({ method: 'GET', url: `/api/v1/assets/${asset.id}`, headers: bodega })
+    ).json();
+    expect(detail.allowedMovements).toContain('cuarentena_http');
+    expect(
+      detail.allowedMovementTypes.find((t: { code: string }) => t.code === 'cuarentena_http'),
+    ).toMatchObject({ name: 'Cuarentena', requiresResponsible: true, toStatus: 'mantenimiento' });
+
+    const moved = await app.inject({
+      method: 'POST',
+      url: '/api/v1/movements',
+      headers: bodega,
+      payload: {
+        clientId: 'bbbbbbbb-0000-4000-8000-000000000001',
+        assetId: asset.id,
+        type: 'cuarentena_http',
+        responsibleId: BODEGA_ID,
+        occurredAt: new Date().toISOString(),
+      },
+    });
+    expect(moved.statusCode).toBe(201);
+    expect(moved.json().movement.toStatus).toBe('mantenimiento');
+
+    const patched = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/movement-types/${type.id}`,
+      headers: admin,
+      payload: { active: false },
+    });
+    expect(patched.statusCode).toBe(200);
+    expect(patched.json().active).toBe(false);
+
+    const system = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/movement-types/salida',
+      headers: admin,
+      payload: { name: 'Otra' },
+    });
+    expect(system.statusCode).toBe(400);
+
+    const audit = await app.inject({
+      method: 'GET',
+      url: '/api/v1/audit-log?entityType=movement_type',
+      headers: admin,
+    });
+    expect(audit.json().total).toBe(2);
   });
 });

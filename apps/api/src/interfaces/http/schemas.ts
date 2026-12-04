@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ASSET_STATUSES, ASSET_TYPES } from '../../domain/asset/asset.js';
 import { AUDIT_ACTIONS, AUDIT_ENTITY_TYPES } from '../../domain/audit/audit-entry.js';
-import { MOVEMENT_TYPES } from '../../domain/movement/movement.js';
+import { MOVEMENT_CODE_PATTERN } from '../../domain/movement/movement-type.js';
 import { ROLES } from '../../domain/user/user.js';
 
 const optionalText = (max: number) => z.string().trim().max(max).nullish();
@@ -35,7 +35,7 @@ export const QrParams = z.object({ code: z.string().min(1).max(120) });
 export const MovementBody = z.object({
   clientId: z.string().uuid(),
   assetId: z.string().uuid(),
-  type: z.enum(MOVEMENT_TYPES),
+  type: z.string().regex(MOVEMENT_CODE_PATTERN, 'Tipo de movimiento inválido.'),
   projectId: z.string().uuid().nullish(),
   responsibleId: z.string().uuid().nullish(),
   location: optionalText(200),
@@ -46,6 +46,32 @@ export const MovementBody = z.object({
   occurredAt: z.coerce.date(),
   photoKeys: z.array(z.string().min(1).max(240)).max(5).optional(),
 });
+
+const StatusEnum = z.enum(ASSET_STATUSES);
+
+export const CreateMovementTypeBody = z.object({
+  code: z.string().min(3).max(40),
+  name: z.string().min(3).max(60),
+  description: optionalText(300),
+  fromStatuses: z.array(StatusEnum).min(1),
+  toStatus: StatusEnum.nullable(),
+  requiresProject: z.boolean().optional(),
+  requiresResponsible: z.boolean().optional(),
+  requiresPhotos: z.boolean().optional(),
+});
+
+export const UpdateMovementTypeBody = z.object({
+  name: z.string().min(3).max(60).optional(),
+  description: optionalText(300),
+  fromStatuses: z.array(StatusEnum).min(1).optional(),
+  toStatus: StatusEnum.nullable().optional(),
+  requiresProject: z.boolean().optional(),
+  requiresResponsible: z.boolean().optional(),
+  requiresPhotos: z.boolean().optional(),
+  active: z.boolean().optional(),
+});
+
+export const TypeIdParams = z.object({ id: z.string().min(1).max(60) });
 
 export const SyncBody = z.object({
   movements: z.array(MovementBody).min(1).max(200),

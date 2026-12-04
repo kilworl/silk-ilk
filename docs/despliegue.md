@@ -34,6 +34,9 @@ Los secretos viven solo en el panel de Vercel; nunca en el repositorio.
 DATABASE_URL=... npm run db:migrate -w @silk/api
 DATABASE_URL=... SEED_DEFAULT_PASSWORD=... npm run db:seed -w @silk/api
 
+# Orden: migrar PRIMERO y desplegar la API después (0003 agrega los tipos de movimiento
+# configurables y es compatible con la versión anterior de la API), luego la web.
+
 # Desplegar (desde la raíz del monorepo; cada proyecto de Vercel tiene su "Root Directory")
 vercel deploy --prod   # con el proyecto silk-api o silk-web enlazado
 ```

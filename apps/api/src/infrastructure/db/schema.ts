@@ -12,13 +12,12 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { ASSET_STATUSES, ASSET_TYPES } from '../../domain/asset/asset.js';
+import { ASSET_STATUSES, ASSET_TYPES, type AssetStatus } from '../../domain/asset/asset.js';
 import {
   AUDIT_ACTIONS,
   AUDIT_ENTITY_TYPES,
   type AuditSnapshot,
 } from '../../domain/audit/audit-entry.js';
-import { MOVEMENT_TYPES } from '../../domain/movement/movement.js';
 import { ROLES } from '../../domain/user/user.js';
 
 const timestamps = {
@@ -28,7 +27,6 @@ const timestamps = {
 export const roleEnum = pgEnum('role', ROLES);
 export const assetTypeEnum = pgEnum('asset_type', ASSET_TYPES);
 export const assetStatusEnum = pgEnum('asset_status', ASSET_STATUSES);
-export const movementTypeEnum = pgEnum('movement_type', MOVEMENT_TYPES);
 export const auditActionEnum = pgEnum('audit_action', AUDIT_ACTIONS);
 export const auditEntityEnum = pgEnum('audit_entity', AUDIT_ENTITY_TYPES);
 
@@ -102,7 +100,8 @@ export const movements = pgTable(
     assetId: uuid('asset_id')
       .notNull()
       .references(() => assets.id),
-    type: movementTypeEnum('type').notNull(),
+    /** Código del tipo (del sistema o personalizado); sin enum para admitir tipos nuevos. */
+    type: varchar('type', { length: 40 }).notNull(),
     fromStatus: assetStatusEnum('from_status').notNull(),
     toStatus: assetStatusEnum('to_status').notNull(),
     fromProjectId: uuid('from_project_id').references(() => projects.id),
@@ -125,6 +124,27 @@ export const movements = pgTable(
     index('movements_type_idx').on(t.type),
     index('movements_performed_by_idx').on(t.performedById),
   ],
+);
+
+/** Tipos de movimiento definidos por el administrador. Los del sistema viven en el dominio. */
+export const movementTypes = pgTable(
+  'movement_types',
+  {
+    id: uuid('id').primaryKey(),
+    code: varchar('code', { length: 40 }).notNull().unique(),
+    name: varchar('name', { length: 60 }).notNull(),
+    description: varchar('description', { length: 300 }),
+    fromStatuses: varchar('from_statuses', { length: 20 }).array().notNull().$type<AssetStatus[]>(),
+    /** null = "sin cambio de estado". */
+    toStatus: varchar('to_status', { length: 20 }).$type<AssetStatus>(),
+    requiresProject: boolean('requires_project').notNull().default(false),
+    requiresResponsible: boolean('requires_responsible').notNull().default(false),
+    requiresPhotos: boolean('requires_photos').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    ...timestamps,
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('movement_types_active_idx').on(t.active)],
 );
 
 export const movementPhotos = pgTable(

@@ -3,8 +3,21 @@ import { ValidationError } from '../shared/errors.js';
 export const ASSET_TYPES = ['herramienta', 'equipo', 'andamio', 'componente'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 
-export const ASSET_STATUSES = ['disponible', 'en_uso', 'mantenimiento', 'baja'] as const;
+export const ASSET_STATUSES = [
+  'disponible',
+  'en_uso',
+  'prestado',
+  'mantenimiento',
+  'danado',
+  'perdido',
+  'baja',
+] as const;
 export type AssetStatus = (typeof ASSET_STATUSES)[number];
+
+/** Estados en los que el activo está "en manos de alguien" (proyecto y/o responsable). */
+export const ASSIGNED_STATUSES: readonly AssetStatus[] = ['en_uso', 'prestado'];
+export const isAssignedStatus = (status: AssetStatus): boolean =>
+  ASSIGNED_STATUSES.includes(status);
 
 /** Prefijo del código legible impreso en la etiqueta QR. */
 export const ASSET_CODE_PREFIX: Record<AssetType, string> = {
