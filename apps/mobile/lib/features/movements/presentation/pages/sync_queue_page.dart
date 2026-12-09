@@ -72,7 +72,9 @@ class SyncQueuePage extends ConsumerWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                       ),
                       Text(
-                        online ? 'Con señal: se envían automáticamente.' : 'Sin señal: se enviarán al reconectar.',
+                        online
+                            ? 'Con señal: se envían automáticamente.'
+                            : 'Sin señal: se enviarán al reconectar.',
                         style: const TextStyle(color: SilkColors.muted),
                       ),
                     ],
@@ -94,7 +96,9 @@ class SyncQueuePage extends ConsumerWidget {
                 children: [
                   const Icon(Icons.check_circle, color: SilkColors.success),
                   const SizedBox(width: 12),
-                  Expanded(child: Text('${report.applied} movimiento(s) enviados en la última sincronización')),
+                  Expanded(
+                    child: Text('${report.applied} movimiento(s) enviados en la última sincronización'),
+                  ),
                 ],
               ),
             ),
@@ -116,7 +120,10 @@ class SyncQueuePage extends ConsumerWidget {
               child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                 leading: MovementIcon(code: m.type.apiValue),
-                title: Text('${m.type.label} · ${m.assetCode}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                title: Text(
+                  '${m.type.label} · ${m.assetCode}',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: Text(m.error ?? formatDateTime(m.occurredAt)),
                 trailing: m.status == PendingStatus.rejected
                     ? IconButton(

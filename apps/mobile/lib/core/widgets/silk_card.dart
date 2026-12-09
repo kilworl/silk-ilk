@@ -43,7 +43,11 @@ class SilkLogo extends StatelessWidget {
       gradient: const LinearGradient(colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)]),
       borderRadius: BorderRadius.circular(size * 0.3),
       boxShadow: [
-        BoxShadow(color: const Color(0xFF2563EB).withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 6)),
+        BoxShadow(
+          color: const Color(0xFF2563EB).withValues(alpha: 0.35),
+          blurRadius: 16,
+          offset: const Offset(0, 6),
+        ),
       ],
     ),
     child: Text(

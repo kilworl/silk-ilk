@@ -185,7 +185,10 @@ class _Summary extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 20),
-        const Text('Tareas pendientes / alertas', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        const Text(
+          'Tareas pendientes / alertas',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
         const SizedBox(height: 10),
         SilkCard(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -246,7 +249,10 @@ class _Kpi extends StatelessWidget {
       children: [
         Container(
           padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
           child: Icon(icon, color: color),
         ),
         const SizedBox(height: 12),
@@ -258,7 +264,13 @@ class _Kpi extends StatelessWidget {
 }
 
 class _TaskTile extends StatelessWidget {
-  const _TaskTile({required this.color, required this.icon, required this.label, required this.count, this.onTap});
+  const _TaskTile({
+    required this.color,
+    required this.icon,
+    required this.label,
+    required this.count,
+    this.onTap,
+  });
 
   final Color color;
   final IconData icon;
@@ -271,14 +283,20 @@ class _TaskTile extends StatelessWidget {
     onTap: onTap,
     leading: Container(
       padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Icon(icon, color: color),
     ),
     title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
     trailing: Container(
       constraints: const BoxConstraints(minWidth: 32),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: count > 0 ? color : SilkColors.border, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(
+        color: count > 0 ? color : SilkColors.border,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Text(
         '$count',
         textAlign: TextAlign.center,

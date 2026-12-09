@@ -35,7 +35,11 @@ class RegisterMovementPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Registrar movimiento')),
       body: switch ((asset, catalog)) {
-        (AsyncData(value: final a), AsyncData(value: final c)) => _MovementForm(asset: a, catalog: c, type: type),
+        (AsyncData(value: final a), AsyncData(value: final c)) => _MovementForm(
+          asset: a,
+          catalog: c,
+          type: type,
+        ),
         (AsyncError(:final error), _) || (_, AsyncError(:final error)) => Center(
           child: Padding(padding: const EdgeInsets.all(24), child: Text('$error')),
         ),
@@ -183,7 +187,9 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
             decoration: InputDecoration(
               labelText: type.projectRule == FieldRule.required ? 'Proyecto destino' : 'Proyecto (opcional)',
             ),
-            items: [for (final p in widget.catalog.projects) DropdownMenuItem(value: p.id, child: Text(p.display))],
+            items: [
+              for (final p in widget.catalog.projects) DropdownMenuItem(value: p.id, child: Text(p.display)),
+            ],
             onChanged: (v) => setState(() => _projectId = v),
           ),
           const SizedBox(height: 12),
@@ -193,9 +199,13 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
             initialValue: _responsibleId,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: type.responsibleRule == FieldRule.required ? 'Responsable' : 'Responsable (opcional)',
+              labelText: type.responsibleRule == FieldRule.required
+                  ? 'Responsable'
+                  : 'Responsable (opcional)',
             ),
-            items: [for (final p in widget.catalog.people) DropdownMenuItem(value: p.id, child: Text(p.name))],
+            items: [
+              for (final p in widget.catalog.people) DropdownMenuItem(value: p.id, child: Text(p.name)),
+            ],
             onChanged: (v) => setState(() => _responsibleId = v),
           ),
           const SizedBox(height: 12),
@@ -216,7 +226,10 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
         TextField(
           controller: _notes,
           maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Notas', hintText: 'Estado, novedades, observaciones…'),
+          decoration: const InputDecoration(
+            labelText: 'Notas',
+            hintText: 'Estado, novedades, observaciones…',
+          ),
         ),
         const SizedBox(height: 8),
         const Text(
@@ -275,7 +288,10 @@ class _EvidenceBox extends StatelessWidget {
               children: [
                 Container(
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(color: SilkColors.primary.withValues(alpha: 0.12), shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                    color: SilkColors.primary.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
                   child: const Icon(Icons.photo_camera_outlined, color: SilkColors.primary, size: 30),
                 ),
                 const SizedBox(height: 8),
@@ -310,7 +326,10 @@ class _EvidenceBox extends StatelessWidget {
                     ),
                     Positioned(
                       right: 0,
-                      child: IconButton(icon: const Icon(Icons.close, size: 18), onPressed: () => onRemove(path)),
+                      child: IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => onRemove(path),
+                      ),
                     ),
                   ],
                 ),

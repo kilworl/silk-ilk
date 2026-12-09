@@ -34,10 +34,16 @@ class MorePage extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(user?.name ?? '—', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      Text(
+                        user?.name ?? '—',
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                      ),
                       Text(user?.email ?? '', style: const TextStyle(color: SilkColors.muted)),
                       const SizedBox(height: 4),
-                      Text('Rol: ${user?.role.label ?? '—'}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                        'Rol: ${user?.role.label ?? '—'}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ],
                   ),
                 ),

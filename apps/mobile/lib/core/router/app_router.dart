@@ -51,8 +51,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: 'move/:type',
-            builder: (_, state) =>
-                RegisterMovementPage(assetId: state.pathParameters['id']!, typeCode: state.pathParameters['type']!),
+            builder: (_, state) => RegisterMovementPage(
+              assetId: state.pathParameters['id']!,
+              typeCode: state.pathParameters['type']!,
+            ),
           ),
         ],
       ),

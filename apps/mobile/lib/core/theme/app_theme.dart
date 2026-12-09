@@ -71,8 +71,9 @@ abstract final class AppTheme {
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
-          (states) =>
-              IconThemeData(color: states.contains(WidgetState.selected) ? SilkColors.primary : SilkColors.muted),
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected) ? SilkColors.primary : SilkColors.muted,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(

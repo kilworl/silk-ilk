@@ -37,7 +37,10 @@ class InventoryPage extends ConsumerWidget {
               key: ValueKey('search-${filter.search ?? ''}'),
               initialValue: filter.search,
               textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Código, nombre o marca'),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Código, nombre o marca',
+              ),
               onFieldSubmitted: ref.read(inventoryFilterProvider.notifier).setSearch,
             ),
           ),

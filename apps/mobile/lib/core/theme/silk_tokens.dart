@@ -35,6 +35,10 @@ abstract final class SilkTokens {
   static const alertMantenimiento = SilkColors.warning;
 
   static List<BoxShadow> get softShadow => [
-    BoxShadow(color: const Color(0xFF0F172A).withValues(alpha: 0.06), blurRadius: 18, offset: const Offset(0, 6)),
+    BoxShadow(
+      color: const Color(0xFF0F172A).withValues(alpha: 0.06),
+      blurRadius: 18,
+      offset: const Offset(0, 6),
+    ),
   ];
 }

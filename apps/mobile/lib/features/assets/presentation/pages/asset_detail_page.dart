@@ -86,10 +86,18 @@ class _AssetDetail extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          Text(asset.name, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            asset.name,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
           Text(
             asset.code,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 15, letterSpacing: 1.5, color: SilkColors.muted),
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 15,
+              letterSpacing: 1.5,
+              color: SilkColors.muted,
+            ),
           ),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [StatusChip(asset.status), _Tag(asset.type.label)]),
@@ -129,7 +137,8 @@ class _AssetDetail extends ConsumerWidget {
           const SizedBox(height: 10),
           history.when(
             loading: () => const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
-            error: (e, _) => Padding(padding: const EdgeInsets.all(8), child: Text('Historial no disponible: $e')),
+            error: (e, _) =>
+                Padding(padding: const EdgeInsets.all(8), child: Text('Historial no disponible: $e')),
             data: (items) => items.isEmpty
                 ? const Padding(padding: EdgeInsets.all(8), child: Text('Sin movimientos.'))
                 : Column(
