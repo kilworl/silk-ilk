@@ -67,8 +67,14 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
             decoration: const InputDecoration(hintText: 'AND-000123'),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-            TextButton(onPressed: () => Navigator.pop(context, text.text), child: const Text('Buscar')),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, text.text),
+              child: const Text('Buscar'),
+            ),
           ],
         );
       },
@@ -106,21 +112,37 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
           ),
           // Oscurece alrededor del marco azul.
           const IgnorePointer(child: _ScanFrame()),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: [
-                  _GlassButton(icon: Icons.close, tooltip: 'Cerrar', onPressed: () => context.pop()),
-                  const Spacer(),
-                  _GlassButton(
-                    icon: _torch ? Icons.flashlight_off : Icons.flashlight_on,
-                    label: 'Linterna',
-                    onPressed: _toggleTorch,
-                  ),
-                  const SizedBox(width: 8),
-                  _GlassButton(icon: Icons.keyboard, label: 'Código manual', onPressed: _manualEntry),
-                ],
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    _GlassButton(
+                      icon: Icons.close,
+                      tooltip: 'Cerrar',
+                      onPressed: () => context.pop(),
+                    ),
+                    const Spacer(),
+                    _GlassButton(
+                      icon: _torch ? Icons.flashlight_off : Icons.flashlight_on,
+                      label: 'Linterna',
+                      onPressed: _toggleTorch,
+                    ),
+                    const SizedBox(width: 8),
+                    _GlassButton(
+                      icon: Icons.keyboard,
+                      label: 'Código manual',
+                      onPressed: _manualEntry,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -150,7 +172,10 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
                       ),
                       padding: const EdgeInsets.all(5),
                       child: const DecoratedBox(
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: SilkColors.primary),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: SilkColors.primary,
+                        ),
                       ),
                     ),
                   ),
@@ -174,18 +199,27 @@ class _ScanFrame extends StatelessWidget {
       return Stack(
         children: [
           ColorFiltered(
-            colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.55), BlendMode.srcOut),
+            colorFilter: ColorFilter.mode(
+              Colors.black.withValues(alpha: 0.55),
+              BlendMode.srcOut,
+            ),
             child: Stack(
               children: [
                 Container(
-                  decoration: const BoxDecoration(color: Colors.black, backgroundBlendMode: BlendMode.dstOut),
+                  decoration: const BoxDecoration(
+                    color: Colors.black,
+                    backgroundBlendMode: BlendMode.dstOut,
+                  ),
                 ),
                 Align(
                   alignment: const Alignment(0, -0.2),
                   child: Container(
                     width: side,
                     height: side,
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28)),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
                   ),
                 ),
               ],
@@ -209,7 +243,12 @@ class _ScanFrame extends StatelessWidget {
 }
 
 class _GlassButton extends StatelessWidget {
-  const _GlassButton({required this.icon, required this.onPressed, this.label, this.tooltip});
+  const _GlassButton({
+    required this.icon,
+    required this.onPressed,
+    this.label,
+    this.tooltip,
+  });
 
   final IconData icon;
   final String? label;
@@ -226,7 +265,10 @@ class _GlassButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         onTap: onPressed,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: label == null ? 10 : 14, vertical: 10),
+          padding: EdgeInsets.symmetric(
+            horizontal: label == null ? 10 : 14,
+            vertical: 10,
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -235,7 +277,10 @@ class _GlassButton extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   label!,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ],
@@ -258,23 +303,37 @@ class _GpsCard extends StatelessWidget {
     final color = active ? SilkColors.success : const Color(0xFF64748B);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Row(
         children: [
-          Icon(active ? Icons.gps_fixed : Icons.gps_not_fixed, color: Colors.white),
+          Icon(
+            active ? Icons.gps_fixed : Icons.gps_not_fixed,
+            color: Colors.white,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  active ? 'GPS activo' : (loading ? 'Buscando GPS…' : 'GPS no disponible'),
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                  active
+                      ? 'GPS activo'
+                      : (loading ? 'Buscando GPS…' : 'GPS no disponible'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 if (active)
                   Text(
                     '${point!.latitude.toStringAsFixed(5)}, ${point!.longitude.toStringAsFixed(5)}',
-                    style: const TextStyle(color: Colors.white, fontFeatures: [FontFeature.tabularFigures()]),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
               ],
             ),
