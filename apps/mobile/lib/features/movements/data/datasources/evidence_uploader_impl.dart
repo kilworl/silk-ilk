@@ -36,6 +36,8 @@ class HttpEvidenceUploader implements EvidenceUploader {
     return movement.copyWith(photoKeys: keys, localPhotoPaths: remaining);
   }
 
+  Future<String> uploadFile(File file) => _upload(file);
+
   Future<String> _upload(File file) async {
     final size = await file.length();
     final signed = await _api.post('/uploads/presign', {'contentType': 'image/jpeg', 'byteSize': size});

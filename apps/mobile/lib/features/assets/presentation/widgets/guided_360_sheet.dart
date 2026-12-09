@@ -73,7 +73,7 @@ class _Guided360BodyState extends ConsumerState<_Guided360Body> {
       for (var i = 0; i < _shots.length; i++) {
         if (!mounted) return;
         setState(() => _status = 'Subiendo vista ${i + 1} de ${_shots.length}…');
-        final key = await uploader.upload(_shots[i].path);
+        final key = await uploader.uploadFile(File(_shots[i].path));
         uploaded.add({'objectKey': key, 'angleDeg': ((i / _shots.length) * 360).round()});
       }
 
