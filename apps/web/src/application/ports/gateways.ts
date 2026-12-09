@@ -3,13 +3,29 @@ import type { AuditAction, AuditEntity, AuditEntry } from '@/domain/audit';
 import type { ImportReport } from '@/domain/inventory-import';
 import type { Asset, AssetStatus, AssetType } from '@/domain/asset';
 import type { Project, Role, Session, User } from '@/domain/catalog';
-import type { Movement, MovementType, MovementTypeDefinition } from '@/domain/movement';
+import type { DashboardReport } from '@/domain/dashboard';
+import type {
+  Movement,
+  MovementListItem,
+  MovementType,
+  MovementTypeDefinition,
+} from '@/domain/movement';
 
 export interface AssetQuery {
   status?: AssetStatus;
   type?: AssetType;
   projectId?: string;
   q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface MovementQuery {
+  type?: MovementType;
+  assetId?: string;
+  projectId?: string;
+  from?: string;
+  to?: string;
   limit?: number;
   offset?: number;
 }
@@ -59,6 +75,11 @@ export interface AssetGateway {
   history(id: string): Promise<Movement[]>;
   create(input: NewAsset): Promise<Asset>;
   alerts(): Promise<AlertsReport>;
+  dashboard(): Promise<DashboardReport>;
+  movements(query: MovementQuery): Promise<{ items: MovementListItem[]; total: number }>;
+  exportMovements(
+    query: Omit<MovementQuery, 'limit' | 'offset'> & { format: 'xlsx' | 'pdf' },
+  ): Promise<ExportFile>;
   registerMovement(input: NewMovement): Promise<{ movement: Movement; duplicate: boolean }>;
   presign(input: { contentType: string; byteSize: number }): Promise<PresignedUpload>;
   exportInventory(query: AssetQuery & { format: 'xlsx' | 'pdf' }): Promise<ExportFile>;

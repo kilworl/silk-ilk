@@ -8,6 +8,12 @@ import type {
 import { buildQrLabels } from '@/application/use-cases/build-qr-labels';
 import { createAsset } from '@/application/use-cases/create-asset';
 import { getAlertsDashboard } from '@/application/use-cases/get-alerts-dashboard';
+import { getDashboard } from '@/application/use-cases/get-dashboard';
+import {
+  HISTORY_PAGE_SIZE,
+  getMovementHistory,
+} from '@/application/use-cases/get-movement-history';
+import { buildAssignments } from '@/application/use-cases/get-roles-overview';
 import { getAssetDetail } from '@/application/use-cases/get-asset-detail';
 import { getInventory } from '@/application/use-cases/get-inventory';
 import { getAuditLog } from '@/application/use-cases/get-audit-log';
@@ -168,6 +174,36 @@ const assets: AssetGateway = {
       perdido: 0,
       baja: 0,
     },
+  })),
+  dashboard: vi.fn(async () => ({
+    generatedAt: '2026-12-09T15:00:00Z',
+    timeZone: 'America/Bogota',
+    totalAssets: 5,
+    statusSummary: {
+      disponible: 3,
+      en_uso: 1,
+      prestado: 0,
+      mantenimiento: 1,
+      danado: 0,
+      perdido: 0,
+      baja: 0,
+    },
+    movementsToday: 3,
+    todayByType: [
+      { type: 'salida', total: 2 },
+      { type: 'calibracion', total: 1 },
+    ],
+    monthly: [{ month: '2026-12', total: 3 }],
+    projects: [{ projectId: 'p1', code: 'OBR-001', name: 'Manga Plaza', assets: 1 }],
+  })),
+  movements: vi.fn(async () => ({
+    items: [{ ...movement, assetCode: 'AND-000001', assetName: 'Cuerpo de andamio' }],
+    total: 1,
+  })),
+  exportMovements: vi.fn(async () => ({
+    body: new ArrayBuffer(0),
+    filename: 'movimientos-silk.xlsx',
+    contentType: 'application/vnd.ms-excel',
   })),
 };
 
@@ -349,6 +385,76 @@ describe('casos de uso web', () => {
       ok: false,
       errors: expect.objectContaining({ email: expect.any(String), password: expect.any(String) }),
     });
+  });
+});
+
+describe('rediseño v2: tablero, historial y roles', () => {
+  const audit = {
+    list: vi.fn(async () => ({ items: [], total: 0 })),
+  };
+
+  it('getDashboard muestra alertas solo a roles con permiso y clasifica los tipos', async () => {
+    const admin = await getDashboard({ assets, catalog, movementTypes }, 'admin');
+    expect(admin.alerts?.byType.uso_prolongado).toBe(1);
+    expect(admin.alerts?.top[0]?.responsibleName).toBe('Residente');
+    expect(admin.today.find((t) => t.type === 'salida')?.category).toBe('salida');
+    expect(admin.today.find((t) => t.type === 'calibracion')?.category).toBe('otro');
+
+    vi.mocked(assets.alerts).mockClear();
+    const cliente = await getDashboard({ assets, catalog, movementTypes }, 'cliente');
+    expect(cliente.alerts).toBeNull();
+    expect(assets.alerts).not.toHaveBeenCalled();
+  });
+
+  it('getMovementHistory pagina, resuelve nombres y solo trae bitácora al admin', async () => {
+    const forCampo = await getMovementHistory({ assets, catalog, movementTypes, audit }, 'campo', {
+      type: 'salida',
+      page: 2,
+    });
+    expect(assets.movements).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'salida',
+        limit: HISTORY_PAGE_SIZE,
+        offset: HISTORY_PAGE_SIZE,
+      }),
+    );
+    expect(forCampo.entries[0]).toMatchObject({
+      assetCode: 'AND-000001',
+      responsible: 'Residente',
+      performedBy: 'Bodeguero',
+      category: 'salida',
+      offline: true,
+    });
+    expect(forCampo.audit).toBeNull();
+    expect(audit.list).not.toHaveBeenCalled();
+    const forAdmin = await getMovementHistory(
+      { assets, catalog, movementTypes, audit },
+      'admin',
+      {},
+    );
+    expect(forAdmin.audit).toEqual([]);
+  });
+
+  it('buildAssignments agrupa activos por responsable y proyecto', async () => {
+    const users = await catalog.users();
+    const projects = await catalog.projects();
+    const rows = buildAssignments(
+      [
+        { currentProjectId: 'p1', currentResponsibleId: 'u1' },
+        { currentProjectId: 'p1', currentResponsibleId: 'u1' },
+        { currentProjectId: null, currentResponsibleId: 'u2' },
+      ],
+      users,
+      projects,
+    );
+    expect(rows).toEqual([
+      expect.objectContaining({
+        userName: 'Residente',
+        projectCode: 'OBR-001',
+        role: 'campo',
+        assets: 2,
+      }),
+    ]);
   });
 });
 

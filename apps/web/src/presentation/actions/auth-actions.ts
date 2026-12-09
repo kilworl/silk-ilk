@@ -19,7 +19,7 @@ export async function loginAction(_prev: LoginState, form: FormData): Promise<Lo
   } catch (error) {
     return { error: error instanceof AppError ? error.message : 'No se pudo iniciar sesión.' };
   }
-  redirect('/inventario');
+  redirect('/');
 }
 
 export async function logoutAction(): Promise<void> {

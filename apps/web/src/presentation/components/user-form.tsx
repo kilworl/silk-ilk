@@ -5,7 +5,7 @@ import { ROLE_LABEL, ROLES } from '@/domain/catalog';
 import { createUserAction, type CatalogFormState } from '../actions/catalog-actions';
 
 const input =
-  'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none';
+  'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none';
 
 export function UserForm() {
   const [state, action, pending] = useActionState<CatalogFormState, FormData>(createUserAction, {});
@@ -16,7 +16,7 @@ export function UserForm() {
     <form
       id="user-form"
       action={action}
-      className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-2"
+      className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm md:grid-cols-2"
     >
       <h2 className="md:col-span-2 text-sm font-semibold">Nuevo usuario</h2>
       {state.message && <p className="md:col-span-2 text-sm text-rose-700">{state.message}</p>}
@@ -48,7 +48,7 @@ export function UserForm() {
       <div className="md:col-span-2">
         <button
           disabled={pending}
-          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
         >
           {pending ? 'Guardando…' : 'Crear usuario'}
         </button>

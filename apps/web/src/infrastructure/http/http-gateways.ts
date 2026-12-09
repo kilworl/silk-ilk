@@ -6,6 +6,7 @@ import type {
   AuditQuery,
   AuthGateway,
   CatalogGateway,
+  MovementQuery,
   MovementTypeGateway,
   MovementTypePatch,
   NewMovementType,
@@ -22,7 +23,13 @@ import type { AuditEntry } from '@/domain/audit';
 import { XLSX_MIME, type ImportReport } from '@/domain/inventory-import';
 import type { Asset } from '@/domain/asset';
 import type { Project, Session, User } from '@/domain/catalog';
-import type { Movement, MovementType, MovementTypeDefinition } from '@/domain/movement';
+import type { DashboardReport } from '@/domain/dashboard';
+import type {
+  Movement,
+  MovementListItem,
+  MovementType,
+  MovementTypeDefinition,
+} from '@/domain/movement';
 import type { ApiClient } from './api-client';
 
 const toSearch = (query: object): string => {
@@ -62,6 +69,20 @@ export class HttpAssetGateway implements AssetGateway {
 
   alerts() {
     return this.api.request<AlertsReport>('/alerts');
+  }
+
+  dashboard() {
+    return this.api.request<DashboardReport>('/dashboard');
+  }
+
+  movements(query: MovementQuery) {
+    return this.api.request<{ items: MovementListItem[]; total: number }>(
+      `/movements${toSearch(query)}`,
+    );
+  }
+
+  exportMovements(query: Omit<MovementQuery, 'limit' | 'offset'> & { format: 'xlsx' | 'pdf' }) {
+    return this.api.download(`/movements/export${toSearch(query)}`);
   }
 
   registerMovement(input: NewMovement) {

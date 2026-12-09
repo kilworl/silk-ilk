@@ -6,7 +6,7 @@ import { fieldsFor, type MovementTypeDefinition } from '@/domain/movement';
 import { presignUploadAction, registerMovementAction } from '../actions/movement-actions';
 
 const input =
-  'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none';
+  'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none';
 
 export function RegisterMovementForm({
   assetId,
@@ -80,7 +80,7 @@ export function RegisterMovementForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="mt-6 space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
+      className="mt-6 space-y-4 rounded-2xl border border-slate-100 bg-white p-6 shadow-sm"
     >
       <h2 className="text-lg font-semibold">Registrar movimiento</h2>
       {message && (
@@ -196,7 +196,7 @@ export function RegisterMovementForm({
       </label>
       <button
         disabled={pending}
-        className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60"
+        className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-60"
       >
         {pending ? 'Guardando…' : 'Guardar movimiento'}
       </button>

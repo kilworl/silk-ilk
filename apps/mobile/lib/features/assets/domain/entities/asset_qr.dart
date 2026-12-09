@@ -12,3 +12,6 @@ class AssetQr {
     return _pattern.hasMatch(value) ? AssetQr._(value) : null;
   }
 }
+
+/// Contenido que se imprime en el QR (mismo formato que la web): `silk://asset/AND-000123`.
+String assetQrPayload(String code) => 'silk://asset/$code';

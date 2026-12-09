@@ -28,6 +28,8 @@ export interface AssetRepository {
   list(filter: AssetFilter): Promise<Page<Asset>>;
   listByStatus(statuses: AssetStatus[]): Promise<Asset[]>;
   countByStatus(): Promise<Record<AssetStatus, number>>;
+  /** Activos asignados actualmente a cada proyecto (solo proyectos con al menos uno). */
+  countByProject(): Promise<{ projectId: string; total: number }[]>;
   /** Reserva el siguiente número de secuencia para el tipo (atómico). */
   nextSequence(type: AssetType): Promise<number>;
   /** Reserva `count` números consecutivos y devuelve el primero (atómico). */
@@ -44,9 +46,26 @@ export interface HistoryQuery {
   offset?: number;
 }
 
+export interface MovementFilter {
+  type?: string;
+  assetId?: string;
+  /** Movimientos que salen de o llegan a este proyecto. */
+  projectId?: string;
+  from?: Date;
+  to?: Date;
+  limit?: number;
+  offset?: number;
+}
+
 export interface MovementRepository {
   findByClientId(clientId: string): Promise<Movement | null>;
   listByAsset(assetId: string, query?: HistoryQuery): Promise<Page<Movement>>;
+  /** Historial global (más reciente primero). */
+  list(filter: MovementFilter): Promise<Page<Movement>>;
+  /** Cantidad de movimientos por código de tipo ocurridos desde `from`. */
+  countByType(from: Date): Promise<{ type: string; total: number }[]>;
+  /** Cantidad de movimientos por mes (YYYY-MM en `timeZone`) desde `from`. */
+  countByMonth(from: Date, timeZone: string): Promise<{ month: string; total: number }[]>;
   /**
    * Persiste el movimiento, sus evidencias y el nuevo estado del activo en una sola transacción.
    * Lanza ConflictError si la versión del activo cambió (concurrencia optimista).

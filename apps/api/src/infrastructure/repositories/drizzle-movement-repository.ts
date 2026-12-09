@@ -1,6 +1,7 @@
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import type {
   HistoryQuery,
+  MovementFilter,
   MovementRepository,
   Page,
 } from '../../application/ports/repositories.js';
@@ -38,6 +39,52 @@ export class DrizzleMovementRepository implements MovementRepository {
       this.db.select({ total: count() }).from(movements).where(where),
     ]);
     return { items: await this.attachPhotos(rows), total: totalRow?.total ?? 0 };
+  }
+
+  async list(filter: MovementFilter): Promise<Page<Movement>> {
+    const conditions: SQL[] = [];
+    if (filter.type) conditions.push(eq(movements.type, filter.type));
+    if (filter.assetId) conditions.push(eq(movements.assetId, filter.assetId));
+    if (filter.projectId) {
+      const byProject = or(
+        eq(movements.toProjectId, filter.projectId),
+        eq(movements.fromProjectId, filter.projectId),
+      );
+      if (byProject) conditions.push(byProject);
+    }
+    if (filter.from) conditions.push(gte(movements.occurredAt, filter.from));
+    if (filter.to) conditions.push(lt(movements.occurredAt, filter.to));
+    const where = conditions.length ? and(...conditions) : undefined;
+    const [rows, [totalRow]] = await Promise.all([
+      this.db
+        .select()
+        .from(movements)
+        .where(where)
+        .orderBy(desc(movements.occurredAt))
+        .limit(filter.limit ?? 50)
+        .offset(filter.offset ?? 0),
+      this.db.select({ total: count() }).from(movements).where(where),
+    ]);
+    return { items: await this.attachPhotos(rows), total: totalRow?.total ?? 0 };
+  }
+
+  async countByType(from: Date): Promise<{ type: string; total: number }[]> {
+    return this.db
+      .select({ type: movements.type, total: count() })
+      .from(movements)
+      .where(gte(movements.occurredAt, from))
+      .groupBy(movements.type);
+  }
+
+  async countByMonth(from: Date, timeZone: string): Promise<{ month: string; total: number }[]> {
+    // Se agrupa por la primera columna (ordinal) para no repetir el parámetro de zona horaria.
+    const month = sql<string>`to_char(${movements.occurredAt} at time zone ${timeZone}, 'YYYY-MM')`;
+    return this.db
+      .select({ month, total: count() })
+      .from(movements)
+      .where(gte(movements.occurredAt, from))
+      .groupBy(sql`1`)
+      .orderBy(sql`1`);
   }
 
   async record(

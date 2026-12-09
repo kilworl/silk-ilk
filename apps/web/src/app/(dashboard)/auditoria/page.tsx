@@ -21,7 +21,7 @@ import { PageHeader } from '@/presentation/components/page-header';
 export const metadata: Metadata = { title: 'Bitácora de auditoría' };
 
 const select =
-  'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none';
+  'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none';
 
 export default async function AuditPage({ searchParams }: PageProps<'/auditoria'>) {
   const params = await searchParams;
@@ -68,12 +68,12 @@ export default async function AuditPage({ searchParams }: PageProps<'/auditoria'
             </option>
           ))}
         </select>
-        <button className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white">
+        <button className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white">
           Filtrar
         </button>
       </form>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
         <table className="min-w-full divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
@@ -108,7 +108,7 @@ export default async function AuditPage({ searchParams }: PageProps<'/auditoria'
                     <p>{AUDIT_ENTITY_LABEL[entry.entityType]}</p>
                     {entry.entityType === 'asset' ? (
                       <Link
-                        className="font-mono text-xs text-sky-700 underline"
+                        className="font-mono text-xs text-blue-700 underline"
                         href={`/activos/${entry.entityId}`}
                       >
                         {describeEntity(entry)}

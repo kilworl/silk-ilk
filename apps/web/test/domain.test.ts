@@ -84,3 +84,39 @@ describe('dominio web: carga masiva y auditoría', () => {
     expect(canViewAudit('bodega')).toBe(false);
   });
 });
+
+describe('dominio del rediseño v2', () => {
+  it('agrupa los tipos de movimiento en familias de color', async () => {
+    const { movementCategory } = await import('@/domain/movement');
+    expect(movementCategory('envio_mantenimiento')).toBe('mantenimiento');
+    expect(movementCategory('retorno_mantenimiento')).toBe('mantenimiento');
+    expect(movementCategory('reporte_dano')).toBe('dano');
+    expect(movementCategory('calibracion')).toBe('otro');
+  });
+
+  it('formatea meses y porcentajes del tablero', async () => {
+    const { monthLabel, shareOf, assetsInField } = await import('@/domain/dashboard');
+    expect(monthLabel('2026-12')).toBe('Dic 26');
+    expect(shareOf(5, 10)).toBe(50);
+    expect(shareOf(3, 0)).toBe(0);
+    expect(
+      assetsInField({
+        disponible: 1,
+        en_uso: 2,
+        prestado: 3,
+        mantenimiento: 0,
+        danado: 0,
+        perdido: 0,
+        baja: 0,
+      }),
+    ).toBe(5);
+  });
+
+  it('las alertas siguen el mismo permiso que la API', async () => {
+    const { canViewAlerts } = await import('@/domain/catalog');
+    expect(canViewAlerts('admin')).toBe(true);
+    expect(canViewAlerts('bodega')).toBe(true);
+    expect(canViewAlerts('campo')).toBe(false);
+    expect(canViewAlerts('cliente')).toBe(false);
+  });
+});

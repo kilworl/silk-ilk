@@ -24,7 +24,7 @@ export default async function AlertsPage() {
           <Link
             key={status}
             href={`/inventario?status=${status}`}
-            className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm hover:border-sky-300"
+            className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm hover:border-blue-300"
           >
             <p className="text-xs uppercase tracking-wide text-slate-500">
               {ASSET_STATUS_LABEL[status]}
@@ -33,7 +33,7 @@ export default async function AlertsPage() {
           </Link>
         ))}
       </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
         <table className="min-w-full divide-y divide-slate-200 text-sm">
           <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>
@@ -60,7 +60,7 @@ export default async function AlertsPage() {
                 <td className="px-4 py-3">
                   <Link
                     href={`/activos/${row.assetId}`}
-                    className="font-mono text-xs font-semibold text-sky-700 hover:underline"
+                    className="font-mono text-xs font-semibold text-blue-700 hover:underline"
                   >
                     {row.assetCode}
                   </Link>

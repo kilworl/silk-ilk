@@ -7,8 +7,11 @@ import '../../features/assets/presentation/pages/inventory_page.dart';
 import '../../features/assets/presentation/pages/scanner_page.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/more_page.dart';
+import '../../features/dashboard/presentation/pages/home_page.dart';
 import '../../features/movements/presentation/pages/register_movement_page.dart';
 import '../../features/movements/presentation/pages/sync_queue_page.dart';
+import '../widgets/app_shell.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   // Notifica a go_router cuando cambia la sesión para re-evaluar el redirect.
@@ -30,19 +33,26 @@ final routerProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
-      GoRoute(path: '/', builder: (_, _) => const InventoryPage()),
+      // Pestañas con barra inferior.
+      ShellRoute(
+        builder: (_, state, child) => AppShell(location: state.matchedLocation, child: child),
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const HomePage()),
+          GoRoute(path: '/assets', builder: (_, _) => const InventoryPage()),
+          GoRoute(path: '/sync', builder: (_, _) => const SyncQueuePage()),
+          GoRoute(path: '/more', builder: (_, _) => const MorePage()),
+        ],
+      ),
+      // Pantallas a pantalla completa.
       GoRoute(path: '/scan', builder: (_, _) => const ScannerPage()),
-      GoRoute(path: '/sync', builder: (_, _) => const SyncQueuePage()),
       GoRoute(
         path: '/assets/:id',
         builder: (_, state) => AssetDetailPage(assetId: state.pathParameters['id']!),
         routes: [
           GoRoute(
             path: 'move/:type',
-            builder: (_, state) => RegisterMovementPage(
-              assetId: state.pathParameters['id']!,
-              typeCode: state.pathParameters['type']!,
-            ),
+            builder: (_, state) =>
+                RegisterMovementPage(assetId: state.pathParameters['id']!, typeCode: state.pathParameters['type']!),
           ),
         ],
       ),

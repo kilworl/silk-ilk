@@ -24,8 +24,12 @@ import { CreateAssetUseCase } from './application/use-cases/create-asset.js';
 import {
   ExportAssetHistoryUseCase,
   ExportInventoryUseCase,
+  ExportMovementsUseCase,
 } from './application/use-cases/export-reports.js';
 import { GetAlertsUseCase } from './application/use-cases/get-alerts.js';
+import { GetDashboardUseCase } from './application/use-cases/get-dashboard.js';
+import { ListMovementsUseCase } from './application/use-cases/list-movements.js';
+import { DEFAULT_TIME_ZONE } from './domain/dashboard/dashboard.js';
 import { GetAssetHistoryUseCase } from './application/use-cases/get-asset-history.js';
 import { GetAssetUseCase } from './application/use-cases/get-asset.js';
 import {
@@ -67,6 +71,8 @@ export interface Dependencies {
   renderer: ReportRenderer;
   spreadsheet: SpreadsheetGateway;
   auditLog: AuditLogRepository;
+  /** Zona horaria para los indicadores por día/mes (por defecto America/Bogota). */
+  timeZone?: string;
 }
 
 /** Composition root: aquí (y solo aquí) se conectan casos de uso con sus adaptadores. */
@@ -86,6 +92,7 @@ export const createUseCases = (d: Dependencies) => {
     d.images,
   );
   const getAssetHistory = new GetAssetHistoryUseCase(d.assets, d.movements, d.storage);
+  const listMovements = new ListMovementsUseCase(d.movements, d.assets, d.storage);
   const lookups = async () => ({
     projects: await d.projects.list(),
     users: (await d.users.list({ includeInactive: true })).map(toPublicUser),
@@ -102,6 +109,18 @@ export const createUseCases = (d: Dependencies) => {
     createMovementType: new CreateMovementTypeUseCase(d.movementTypes, d.ids, audit),
     updateMovementType: new UpdateMovementTypeUseCase(d.movementTypes, audit),
     getAssetHistory,
+    listMovements,
+    getDashboard: new GetDashboardUseCase(
+      d.assets,
+      d.movements,
+      d.projects,
+      d.clock,
+      d.timeZone ?? DEFAULT_TIME_ZONE,
+    ),
+    exportMovements: new ExportMovementsUseCase(listMovements, d.renderer, async () => ({
+      ...(await lookups()),
+      movementTypes: await movementTypes.list(),
+    })),
     registerMovement,
     syncMovements: new SyncMovementsUseCase(registerMovement),
     getAlerts: new GetAlertsUseCase(d.assets, d.clock, d.alertThresholds),

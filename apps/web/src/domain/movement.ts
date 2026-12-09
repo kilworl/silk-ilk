@@ -85,3 +85,59 @@ export const wasRegisteredOffline = (m: Pick<Movement, 'occurredAt' | 'recordedA
   new Date(m.recordedAt).getTime() - new Date(m.occurredAt).getTime() > OFFLINE_THRESHOLD_MS;
 
 export const MOVEMENT_CODE_PATTERN = /^[a-z][a-z0-9_]{2,39}$/;
+
+/**
+ * Familia visual de un tipo de movimiento: agrupa códigos del sistema (p. ej. envío y retorno
+ * de mantenimiento) para darles el mismo color e ícono. Los tipos del admin caen en "otro".
+ */
+export const MOVEMENT_CATEGORIES = [
+  'salida',
+  'devolucion',
+  'traslado',
+  'mantenimiento',
+  'prestamo',
+  'baja',
+  'perdida',
+  'recuperacion',
+  'dano',
+  'inspeccion',
+  'otro',
+] as const;
+export type MovementCategory = (typeof MOVEMENT_CATEGORIES)[number];
+
+const CATEGORY_BY_CODE: Record<string, MovementCategory> = {
+  salida: 'salida',
+  devolucion: 'devolucion',
+  traslado: 'traslado',
+  envio_mantenimiento: 'mantenimiento',
+  retorno_mantenimiento: 'mantenimiento',
+  prestamo: 'prestamo',
+  baja: 'baja',
+  reporte_perdida: 'perdida',
+  recuperacion: 'recuperacion',
+  reporte_dano: 'dano',
+  inspeccion: 'inspeccion',
+};
+
+export const movementCategory = (code: MovementType): MovementCategory =>
+  CATEGORY_BY_CODE[code] ?? 'otro';
+
+export const MOVEMENT_CATEGORY_LABEL: Record<MovementCategory, string> = {
+  salida: 'Salida',
+  devolucion: 'Devolución',
+  traslado: 'Traslado',
+  mantenimiento: 'Mantenimiento',
+  prestamo: 'Préstamo',
+  baja: 'Baja',
+  perdida: 'Pérdida',
+  recuperacion: 'Recuperación',
+  dano: 'Daño',
+  inspeccion: 'Inspección',
+  otro: 'Otro',
+};
+
+/** Movimiento del historial global: incluye el código y nombre del activo. */
+export interface MovementListItem extends Movement {
+  assetCode: string;
+  assetName: string;
+}

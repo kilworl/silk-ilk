@@ -1,11 +1,13 @@
-import type { Asset } from '@/domain/asset';
+import { assetQrPayload, type Asset } from '@/domain/asset';
 import type { Project, User } from '@/domain/catalog';
-import type { AssetGateway, AssetQuery, CatalogGateway } from '../ports/gateways';
+import type { AssetGateway, AssetQuery, CatalogGateway, QrEncoder } from '../ports/gateways';
 import { buildLookup } from './lookup';
 
 export interface InventoryRow extends Asset {
   projectName: string | null;
   responsibleName: string | null;
+  /** Miniatura del QR (SVG) cuando se pide con un codificador. */
+  qrSvg: string | null;
 }
 
 export interface Inventory {
@@ -18,7 +20,7 @@ export interface Inventory {
 export const PAGE_SIZE = 25;
 
 export const getInventory = async (
-  deps: { assets: AssetGateway; catalog: CatalogGateway },
+  deps: { assets: AssetGateway; catalog: CatalogGateway; qr?: QrEncoder },
   query: AssetQuery,
 ): Promise<Inventory> => {
   const [page, projects, users] = await Promise.all([
@@ -31,10 +33,13 @@ export const getInventory = async (
     total: page.total,
     projects,
     users,
-    rows: page.items.map((asset) => ({
-      ...asset,
-      projectName: lookup.project(asset.currentProjectId)?.name ?? null,
-      responsibleName: lookup.user(asset.currentResponsibleId)?.name ?? null,
-    })),
+    rows: await Promise.all(
+      page.items.map(async (asset) => ({
+        ...asset,
+        projectName: lookup.project(asset.currentProjectId)?.name ?? null,
+        responsibleName: lookup.user(asset.currentResponsibleId)?.name ?? null,
+        qrSvg: deps.qr ? await deps.qr.toSvg(assetQrPayload(asset.code)) : null,
+      })),
+    ),
   };
 };

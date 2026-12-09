@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../../core/widgets/silk_card.dart';
 import '../../../movements/presentation/widgets/sync_banner.dart';
 import '../../domain/entities/asset.dart';
 import '../controllers/asset_providers.dart';
@@ -18,31 +18,27 @@ class InventoryPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Inventario'),
+        title: const Text('Activos'),
         actions: [
           IconButton(
-            tooltip: 'Cerrar sesión',
-            icon: const Icon(Icons.logout),
-            onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+            tooltip: 'Escanear QR',
+            icon: const Icon(Icons.qr_code_scanner),
+            onPressed: () => context.push('/scan'),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/scan'),
-        icon: const Icon(Icons.qr_code_scanner),
-        label: const Text('Escanear QR'),
       ),
       body: Column(
         children: [
           const SyncBanner(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: TextField(
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Código, nombre o marca',
-              ),
-              onSubmitted: ref.read(inventoryFilterProvider.notifier).setSearch,
+            // La clave cambia si la búsqueda llega desde Inicio, así el campo la muestra.
+            child: TextFormField(
+              key: ValueKey('search-${filter.search ?? ''}'),
+              initialValue: filter.search,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Código, nombre o marca'),
+              onFieldSubmitted: ref.read(inventoryFilterProvider.notifier).setSearch,
             ),
           ),
           SizedBox(
@@ -70,9 +66,9 @@ class InventoryPage extends ConsumerWidget {
                         children: const [Padding(padding: EdgeInsets.all(24), child: Text('Sin activos.'))],
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.only(bottom: 96),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                         itemCount: assets.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (_, i) => _AssetTile(assets[i]),
                       ),
               ),
@@ -106,10 +102,23 @@ class _AssetTile extends StatelessWidget {
   final Asset asset;
 
   @override
-  Widget build(BuildContext context) => ListTile(
+  Widget build(BuildContext context) => SilkCard(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     onTap: () => context.push('/assets/${asset.id}'),
-    title: Text(asset.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-    subtitle: Text('${asset.code} · ${asset.location ?? 'Sin ubicación'}'),
-    trailing: StatusChip(asset.status),
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: StatusChip.colorFor(asset.status).withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(Icons.qr_code_2, color: StatusChip.colorFor(asset.status)),
+      ),
+      title: Text(asset.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text('${asset.code} · ${asset.location ?? 'Sin ubicación'}'),
+      trailing: StatusChip(asset.status),
+    ),
   );
 }

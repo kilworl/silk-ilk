@@ -1,15 +1,18 @@
+import { FileSpreadsheet, Plus, Printer } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PAGE_SIZE, getInventory } from '@/application/use-cases/get-inventory';
 import { isAssetStatus, isAssetType } from '@/domain/asset';
 import { canExport, canManageAssets } from '@/domain/catalog';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
+import { ExportLinks } from '@/presentation/components/export-links';
 import { InventoryFilters } from '@/presentation/components/inventory-filters';
 import { InventoryTable } from '@/presentation/components/inventory-table';
-import { ExportLinks } from '@/presentation/components/export-links';
 import { PageHeader } from '@/presentation/components/page-header';
+import { Pagination } from '@/presentation/components/pagination';
+import { ui } from '@/presentation/theme/tokens';
 
-export const metadata: Metadata = { title: 'Inventario' };
+export const metadata: Metadata = { title: 'Inventario de activos' };
 
 const str = (v: string | string[] | undefined) => (typeof v === 'string' && v ? v : undefined);
 
@@ -24,65 +27,55 @@ export default async function InventoryPage({ searchParams }: PageProps<'/invent
   const page = Math.max(Number(str(params.page) ?? 1) || 1, 1);
 
   const container = await getContainer();
+  const role = container.session.user.role;
   const inventory = await withSessionGuard(() =>
     getInventory(container, { ...filters, offset: (page - 1) * PAGE_SIZE }),
   );
   const pages = Math.max(Math.ceil(inventory.total / PAGE_SIZE), 1);
+  const active = Object.entries(filters).filter(([, v]) => v) as [string, string][];
   const pageHref = (n: number) =>
-    `/inventario?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v) as [string, string][]), page: String(n) })}`;
+    `/inventario?${new URLSearchParams([...active, ['page', String(n)]])}`;
+  const idsOnPage = inventory.rows.map((r) => r.id).join(',');
 
   return (
     <>
       <PageHeader
-        title="Inventario"
-        description={`${inventory.total} activos registrados`}
+        title="Inventario de activos"
+        description={`${inventory.total.toLocaleString('es-CO')} activos registrados`}
         actions={
           <>
-            {canExport(container.session.user.role) && (
-              <ExportLinks
-                hrefBase={`/api/export/inventario?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v) as [string, string][]) })}`}
-              />
-            )}
-            {canManageAssets(container.session.user.role) && (
-              <Link
-                href="/inventario/importar"
-                className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-white"
-              >
-                Carga masiva
+            {canManageAssets(role) && (
+              <Link href="/inventario/nuevo" className={ui.primary}>
+                <Plus className="h-4 w-4" aria-hidden /> Crear activo
               </Link>
             )}
-            {canManageAssets(container.session.user.role) && (
-              <Link
-                href="/inventario/nuevo"
-                className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
-              >
-                + Nuevo activo
+            {canManageAssets(role) && (
+              <Link href="/inventario/importar" className={ui.secondary}>
+                <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden /> Carga masiva
+                (Excel)
               </Link>
+            )}
+            <Link
+              href={idsOnPage ? `/etiquetas?ids=${idsOnPage}` : '/etiquetas'}
+              className={ui.secondary}
+            >
+              <Printer className="h-4 w-4" aria-hidden /> Imprimir etiquetas
+            </Link>
+            {canExport(role) && (
+              <ExportLinks hrefBase={`/api/export/inventario?${new URLSearchParams(active)}`} />
             )}
           </>
         }
       />
       <InventoryFilters values={filters} projects={inventory.projects} />
       <InventoryTable rows={inventory.rows} />
-      {pages > 1 && (
-        <nav className="mt-4 flex items-center justify-between text-sm text-slate-600">
-          <span>
-            Página {page} de {pages}
-          </span>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <Link className="rounded border px-3 py-1 hover:bg-white" href={pageHref(page - 1)}>
-                Anterior
-              </Link>
-            )}
-            {page < pages && (
-              <Link className="rounded border px-3 py-1 hover:bg-white" href={pageHref(page + 1)}>
-                Siguiente
-              </Link>
-            )}
-          </div>
-        </nav>
-      )}
+      <Pagination
+        page={page}
+        pages={pages}
+        total={inventory.total}
+        noun="activos"
+        href={pageHref}
+      />
     </>
   );
 }

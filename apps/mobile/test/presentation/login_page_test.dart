@@ -37,6 +37,7 @@ void main() {
     await pump(tester);
     await tester.enterText(find.byKey(const Key('email')), 'Campo@SILK.local ');
     await tester.enterText(find.byKey(const Key('password')), 'mala');
+    await tester.ensureVisible(find.text('Ingresar'));
     await tester.tap(find.text('Ingresar'));
     await tester.pumpAndSettle();
 
@@ -48,6 +49,7 @@ void main() {
     await pump(tester);
     await tester.enterText(find.byKey(const Key('email')), 'sin-arroba');
     await tester.enterText(find.byKey(const Key('password')), 'x');
+    await tester.ensureVisible(find.text('Ingresar'));
     await tester.tap(find.text('Ingresar'));
     await tester.pumpAndSettle();
 

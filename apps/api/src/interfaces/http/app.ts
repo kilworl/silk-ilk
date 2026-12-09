@@ -9,6 +9,7 @@ import { assetRoutes } from './routes/assets.routes.js';
 import { auditRoutes } from './routes/audit.routes.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { catalogRoutes } from './routes/catalog.routes.js';
+import { dashboardRoutes } from './routes/dashboard.routes.js';
 import { importRoutes } from './routes/import.routes.js';
 import { movementRoutes } from './routes/movements.routes.js';
 import { localObjectRoutes, presignRoutes } from './routes/uploads.routes.js';
@@ -53,6 +54,7 @@ export const buildApp = async (
       await api.register(auditRoutes(useCases));
       await api.register(movementRoutes(useCases));
       await api.register(catalogRoutes(useCases));
+      await api.register(dashboardRoutes(useCases));
       await api.register(presignRoutes(useCases));
     },
     { prefix: '/api/v1' },

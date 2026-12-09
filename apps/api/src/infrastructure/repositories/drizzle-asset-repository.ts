@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import type { AssetFilter, AssetRepository, Page } from '../../application/ports/repositories.js';
 import {
   ASSET_STATUSES,
@@ -52,6 +52,15 @@ export class DrizzleAssetRepository implements AssetRepository {
     >;
     for (const row of rows) summary[row.status] = row.total;
     return summary;
+  }
+
+  async countByProject(): Promise<{ projectId: string; total: number }[]> {
+    const rows = await this.db
+      .select({ projectId: assets.currentProjectId, total: count() })
+      .from(assets)
+      .where(isNotNull(assets.currentProjectId))
+      .groupBy(assets.currentProjectId);
+    return rows.flatMap((r) => (r.projectId ? [{ projectId: r.projectId, total: r.total }] : []));
   }
 
   async nextSequence(type: AssetType): Promise<number> {

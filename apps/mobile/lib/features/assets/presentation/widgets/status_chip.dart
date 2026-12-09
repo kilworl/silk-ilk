@@ -8,13 +8,13 @@ class StatusChip extends StatelessWidget {
   final AssetStatus status;
 
   static Color colorFor(AssetStatus s) => switch (s) {
-    AssetStatus.disponible => const Color(0xFF047857),
-    AssetStatus.enUso => const Color(0xFF0369A1),
-    AssetStatus.prestado => const Color(0xFF6D28D9),
-    AssetStatus.mantenimiento => const Color(0xFFB45309),
-    AssetStatus.danado => const Color(0xFFB91C1C),
-    AssetStatus.perdido => const Color(0xFFBE185D),
-    AssetStatus.baja => const Color(0xFF475569),
+    AssetStatus.disponible => const Color(0xFF16A34A),
+    AssetStatus.enUso => const Color(0xFF2563EB),
+    AssetStatus.prestado => const Color(0xFF0891B2),
+    AssetStatus.mantenimiento => const Color(0xFFD97706),
+    AssetStatus.danado => const Color(0xFFEA580C),
+    AssetStatus.perdido => const Color(0xFFE11D48),
+    AssetStatus.baja => const Color(0xFF64748B),
   };
 
   @override
@@ -22,14 +22,21 @@ class StatusChip extends StatelessWidget {
     final color = colorFor(status);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        status.label,
-        style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            status.label,
+            style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 12),
+          ),
+        ],
       ),
     );
   }

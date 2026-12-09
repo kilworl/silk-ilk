@@ -5,6 +5,7 @@ import type {
   AssetRepository,
   AuditFilter,
   AuditLogRepository,
+  MovementFilter,
   MovementRepository,
   MovementTypeRepository,
   Page,
@@ -27,6 +28,7 @@ import {
   type AssetType,
 } from '../../src/domain/asset/asset.js';
 import type { AuditEntry } from '../../src/domain/audit/audit-entry.js';
+import { monthOf } from '../../src/domain/dashboard/dashboard.js';
 import type { Movement } from '../../src/domain/movement/movement.js';
 import type { MovementTypeDefinition } from '../../src/domain/movement/movement-type.js';
 import type { Project } from '../../src/domain/project/project.js';
@@ -67,6 +69,14 @@ export class InMemoryAssetRepository implements AssetRepository {
     >;
     for (const a of this.items.values()) summary[a.status] += 1;
     return summary;
+  }
+  async countByProject() {
+    const totals = new Map<string, number>();
+    for (const a of this.items.values()) {
+      if (a.currentProjectId)
+        totals.set(a.currentProjectId, (totals.get(a.currentProjectId) ?? 0) + 1);
+    }
+    return [...totals].map(([projectId, total]) => ({ projectId, total }));
   }
   async nextSequence(type: AssetType) {
     const next = (this.sequences.get(type) ?? 0) + 1;
@@ -131,6 +141,38 @@ export class InMemoryMovementRepository implements MovementRepository {
       .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
     const offset = query.offset ?? 0;
     return { items: all.slice(offset, offset + (query.limit ?? 50)), total: all.length };
+  }
+  async list(filter: MovementFilter) {
+    const all = this.items
+      .filter((m) => !filter.type || m.type === filter.type)
+      .filter((m) => !filter.assetId || m.assetId === filter.assetId)
+      .filter(
+        (m) =>
+          !filter.projectId ||
+          m.toProjectId === filter.projectId ||
+          m.fromProjectId === filter.projectId,
+      )
+      .filter((m) => !filter.from || m.occurredAt >= filter.from)
+      .filter((m) => !filter.to || m.occurredAt < filter.to)
+      .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+    const offset = filter.offset ?? 0;
+    return { items: all.slice(offset, offset + (filter.limit ?? 50)), total: all.length };
+  }
+  async countByType(from: Date) {
+    const totals = new Map<string, number>();
+    for (const m of this.items) {
+      if (m.occurredAt >= from) totals.set(m.type, (totals.get(m.type) ?? 0) + 1);
+    }
+    return [...totals].map(([type, total]) => ({ type, total }));
+  }
+  async countByMonth(from: Date, timeZone: string) {
+    const totals = new Map<string, number>();
+    for (const m of this.items) {
+      if (m.occurredAt < from) continue;
+      const key = monthOf(m.occurredAt, timeZone);
+      totals.set(key, (totals.get(key) ?? 0) + 1);
+    }
+    return [...totals].map(([month, total]) => ({ month, total }));
   }
   async record(
     movement: Movement,

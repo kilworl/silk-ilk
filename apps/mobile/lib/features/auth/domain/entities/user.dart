@@ -4,11 +4,20 @@ enum Role {
   campo,
   cliente;
 
-  static Role parse(String value) =>
-      Role.values.firstWhere((r) => r.name == value, orElse: () => Role.cliente);
+  static Role parse(String value) => Role.values.firstWhere((r) => r.name == value, orElse: () => Role.cliente);
 
   /// Solo estos roles registran movimientos desde campo.
   bool get canRegisterMovements => this != Role.cliente;
+
+  /// Mismo criterio que la API (permiso alert:read).
+  bool get canViewAlerts => this == Role.admin || this == Role.bodega;
+
+  String get label => switch (this) {
+    Role.admin => 'Admin',
+    Role.bodega => 'Bodega',
+    Role.campo => 'Campo',
+    Role.cliente => 'Cliente',
+  };
 }
 
 class User {

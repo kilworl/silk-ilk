@@ -16,6 +16,7 @@ Future<void> main() async {
     HiveKeyValueStore.open('asset_cache'),
     HiveKeyValueStore.open('catalog'),
     HiveKeyValueStore.open('pending_movements'),
+    HiveKeyValueStore.open('dashboard'),
   ]);
 
   runApp(
@@ -27,6 +28,7 @@ Future<void> main() async {
         assetCacheStoreProvider.overrideWithValue(stores[1]),
         catalogStoreProvider.overrideWithValue(stores[2]),
         pendingMovementsStoreProvider.overrideWithValue(stores[3]),
+        dashboardStoreProvider.overrideWithValue(stores[4]),
       ],
       child: const SilkApp(),
     ),

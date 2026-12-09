@@ -15,6 +15,26 @@ export interface MovementView extends Omit<Movement, 'photos'> {
   photos: PhotoView[];
 }
 
+/** Firma las URLs de las evidencias para entregarlas al cliente. */
+export const presentMovement = async (
+  movement: Movement,
+  storage?: ObjectStorage,
+): Promise<MovementView> => {
+  const { photos, ...rest } = movement;
+  return {
+    ...rest,
+    photos: await Promise.all(
+      (photos ?? []).map(async (p) => ({
+        id: p.id,
+        contentType: p.contentType,
+        byteSize: p.byteSize,
+        url: storage ? await storage.signDownload(p.objectKey) : p.objectKey,
+        thumbUrl: storage ? await storage.signDownload(p.thumbKey) : p.thumbKey,
+      })),
+    ),
+  };
+};
+
 export class GetAssetHistoryUseCase {
   constructor(
     private readonly assets: AssetRepository,
@@ -52,19 +72,7 @@ export class GetAssetHistoryUseCase {
     return items;
   }
 
-  private async present(movement: Movement): Promise<MovementView> {
-    const { photos, ...rest } = movement;
-    return {
-      ...rest,
-      photos: await Promise.all(
-        (photos ?? []).map(async (p) => ({
-          id: p.id,
-          contentType: p.contentType,
-          byteSize: p.byteSize,
-          url: this.storage ? await this.storage.signDownload(p.objectKey) : p.objectKey,
-          thumbUrl: this.storage ? await this.storage.signDownload(p.thumbKey) : p.thumbKey,
-        })),
-      ),
-    };
+  private present(movement: Movement): Promise<MovementView> {
+    return presentMovement(movement, this.storage);
   }
 }

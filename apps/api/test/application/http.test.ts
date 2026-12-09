@@ -130,6 +130,24 @@ describe('API HTTP (in-memory)', () => {
     expect(invalid.json().error.code).toBe('INVALID_TRANSITION');
   });
 
+  it('expone el tablero y el historial global a todos los roles', async () => {
+    const headers = await login('cliente@silk.test');
+    const dashboard = await app.inject({ method: 'GET', url: '/api/v1/dashboard', headers });
+    expect(dashboard.statusCode).toBe(200);
+    expect(dashboard.json().monthly).toHaveLength(6);
+    const list = await app.inject({ method: 'GET', url: '/api/v1/movements?limit=5', headers });
+    expect(list.statusCode).toBe(200);
+    expect(list.json().items[0].assetCode).toMatch(/^AND-/);
+    const exported = await app.inject({
+      method: 'GET',
+      url: '/api/v1/movements/export?format=xlsx',
+      headers,
+    });
+    expect(exported.statusCode).toBe(200);
+    const bad = await app.inject({ method: 'GET', url: '/api/v1/movements?type=X', headers });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it('aplica permisos por rol y valida el cuerpo', async () => {
     const headers = await login('cliente@silk.test');
     const forbidden = await app.inject({

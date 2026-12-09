@@ -32,6 +32,16 @@ export const canManageCatalog = (role: Role): boolean => role === 'admin';
 export const canExport = (role: Role): boolean =>
   role === 'admin' || role === 'bodega' || role === 'cliente';
 
+/** Mismo criterio que la API (permiso alert:read). */
+export const canViewAlerts = (role: Role): boolean => role === 'admin' || role === 'bodega';
+
+export const ROLE_DESCRIPTION: Record<Role, string> = {
+  admin: 'Control total: catálogo, usuarios, proyectos, tipos de movimiento y auditoría.',
+  bodega: 'Gestiona el inventario, la carga masiva, las etiquetas QR y los movimientos.',
+  campo: 'Consulta activos y registra movimientos desde la obra con GPS y fotos.',
+  cliente: 'Consulta de solo lectura del inventario y exportación de reportes.',
+};
+
 export const ROLE_LABEL: Record<Role, string> = {
   admin: 'Administrador',
   bodega: 'Bodega',

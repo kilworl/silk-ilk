@@ -15,6 +15,7 @@ final sessionStoreProvider = Provider<KeyValueStore>((ref) => throw Unimplemente
 final assetCacheStoreProvider = Provider<KeyValueStore>((ref) => throw UnimplementedError('assetCache'));
 final catalogStoreProvider = Provider<KeyValueStore>((ref) => throw UnimplementedError('catalogStore'));
 final pendingMovementsStoreProvider = Provider<KeyValueStore>((ref) => throw UnimplementedError('pending'));
+final dashboardStoreProvider = Provider<KeyValueStore>((ref) => throw UnimplementedError('dashboard'));
 
 final tokenStorageProvider = Provider<TokenStorage>((ref) => SecureTokenStorage());
 

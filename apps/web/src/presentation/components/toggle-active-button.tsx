@@ -9,7 +9,7 @@ export function ToggleActiveButton({
 }) {
   return (
     <form action={action}>
-      <button className="text-sm text-sky-700 hover:underline">
+      <button className="text-sm text-blue-700 hover:underline">
         {active ? 'Desactivar' : 'Reactivar'}
       </button>
     </form>

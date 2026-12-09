@@ -10,7 +10,7 @@ import {
 } from '../actions/movement-type-actions';
 
 const input =
-  'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-sky-500 focus:outline-none';
+  'mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none';
 
 /** "baja" es terminal: ningún tipo puede salir de ese estado. */
 const ORIGIN_STATUSES = ASSET_STATUSES.filter((s) => s !== 'baja');
@@ -31,7 +31,7 @@ export function MovementTypeForm({ type }: { type?: MovementTypeDefinition }) {
       ref={ref}
       action={action}
       key={type?.id ?? 'new'}
-      className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-2"
+      className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm md:grid-cols-2"
     >
       <h2 className="text-sm font-semibold md:col-span-2">
         {editing ? `Editar «${type?.name}»` : 'Nuevo tipo de movimiento'}
@@ -140,7 +140,7 @@ export function MovementTypeForm({ type }: { type?: MovementTypeDefinition }) {
       <div className="flex gap-3 md:col-span-2">
         <button
           disabled={pending}
-          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
         >
           {pending ? 'Guardando…' : editing ? 'Guardar cambios' : 'Crear tipo'}
         </button>

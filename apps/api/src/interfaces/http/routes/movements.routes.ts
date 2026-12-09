@@ -4,6 +4,8 @@ import { authenticate } from '../plugins/auth.js';
 import {
   CreateMovementTypeBody,
   MovementBody,
+  MovementsExportQuery,
+  MovementsQuery,
   SyncBody,
   TypeIdParams,
   UpdateMovementTypeBody,
@@ -32,6 +34,18 @@ export const movementRoutes = (useCases: UseCases) => async (app: FastifyInstanc
       id,
       UpdateMovementTypeBody.parse(request.body),
     );
+  });
+
+  /** Historial global con filtros (tipo, activo, proyecto y rango de fechas). */
+  app.get('/movements', async (request) =>
+    useCases.listMovements.execute(request.actor, MovementsQuery.parse(request.query)),
+  );
+
+  app.get('/movements/export', async (request, reply) => {
+    const { format, ...filter } = MovementsExportQuery.parse(request.query);
+    const file = await useCases.exportMovements.execute(request.actor, format, filter);
+    reply.header('content-disposition', `attachment; filename="${file.filename}"`);
+    return reply.type(file.contentType).send(file.body);
   });
 
   app.post('/movements', async (request, reply) => {

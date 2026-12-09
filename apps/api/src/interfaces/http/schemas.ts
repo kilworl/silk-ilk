@@ -162,3 +162,17 @@ export const AuditQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
   offset: z.coerce.number().int().min(0).optional(),
 });
+
+export const MovementsQuery = z.object({
+  type: z.string().regex(MOVEMENT_CODE_PATTERN).optional(),
+  assetId: z.string().uuid().optional(),
+  projectId: z.string().uuid().optional(),
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+
+export const MovementsExportQuery = MovementsQuery.omit({ limit: true, offset: true }).extend({
+  format: z.enum(['xlsx', 'pdf']),
+});

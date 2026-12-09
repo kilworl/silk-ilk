@@ -8,6 +8,8 @@ import type { AssetFilter, AssetRepository, Page } from '../ports/repositories.j
 import type { Actor, ExportDocument, ExportFormat, ReportRenderer } from '../ports/services.js';
 import { authorize } from './authorize.js';
 import type { GetAssetHistoryUseCase } from './get-asset-history.js';
+import type { ListMovementsUseCase } from './list-movements.js';
+import type { MovementFilter } from '../ports/repositories.js';
 
 const MONTHS = 'es-CO';
 
@@ -155,5 +157,54 @@ export class ExportAssetHistoryUseCase {
       })),
     };
     return render(this.renderer, format, doc, `historial-${code}.${format}`);
+  }
+}
+
+/** Historial global de movimientos (con los mismos filtros de la pantalla). */
+export class ExportMovementsUseCase {
+  constructor(
+    private readonly movements: ListMovementsUseCase,
+    private readonly renderer: ReportRenderer,
+    private readonly lookups: () => Promise<{
+      projects: Project[];
+      users: PublicUser[];
+      movementTypes: MovementTypeDefinition[];
+    }>,
+  ) {}
+
+  async execute(actor: Actor, format: ExportFormat, filter: MovementFilter): Promise<ExportFile> {
+    authorize(actor, 'asset:export');
+    const items = await this.movements.listAll(actor, filter);
+    const { projects, users, movementTypes } = await this.lookups();
+    const doc: ExportDocument = {
+      title: 'Historial de movimientos SILK',
+      subtitle: `${items.length} movimientos`,
+      generatedAt: new Date(),
+      columns: [
+        { header: 'Fecha', key: 'occurredAt', width: 20 },
+        { header: 'Activo', key: 'asset', width: 16 },
+        { header: 'Nombre', key: 'name', width: 26 },
+        { header: 'Tipo', key: 'type', width: 22 },
+        { header: 'De', key: 'from', width: 14 },
+        { header: 'A', key: 'to', width: 14 },
+        { header: 'Proyecto', key: 'project', width: 24 },
+        { header: 'Responsable', key: 'responsible', width: 22 },
+        { header: 'Registró', key: 'performedBy', width: 22 },
+        { header: 'Ubicación', key: 'location', width: 20 },
+      ],
+      rows: items.map((m) => ({
+        occurredAt: formatDate(m.occurredAt),
+        asset: m.assetCode,
+        name: m.assetName,
+        type: movementTypes.find((t) => t.code === m.type)?.name ?? m.type,
+        from: ASSET_STATUS_LABEL[m.fromStatus],
+        to: ASSET_STATUS_LABEL[m.toStatus],
+        project: projectName(m.toProjectId ?? m.fromProjectId, projects),
+        responsible: userName(m.responsibleId, users),
+        performedBy: userName(m.performedById, users),
+        location: m.location ?? '—',
+      })),
+    };
+    return render(this.renderer, format, doc, `movimientos-silk.${format}`);
   }
 }

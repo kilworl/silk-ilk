@@ -17,12 +17,12 @@ export function ImportForm() {
     <div className="space-y-6">
       <form
         action={action}
-        className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
+        className="space-y-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"
       >
         <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600">
           <li>
             Descarga la{' '}
-            <a className="font-medium text-sky-700 underline" href="/api/import/plantilla">
+            <a className="font-medium text-blue-700 underline" href="/api/import/plantilla">
               plantilla de inventario (.xlsx)
             </a>{' '}
             y llena una fila por activo (Tipo y Nombre son obligatorios).
@@ -51,7 +51,7 @@ export function ImportForm() {
             name="mode"
             value="commit"
             disabled={pending}
-            className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:opacity-60"
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-60"
           >
             Importar
           </button>
@@ -59,7 +59,7 @@ export function ImportForm() {
       </form>
 
       {report && (
-        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
           <h2 className="text-base font-semibold">
             {report.errors.length
               ? `El archivo tiene errores en ${grouped.length} fila(s): no se cargó nada`
@@ -101,7 +101,7 @@ export function ImportForm() {
               <ul className="mt-4 grid grid-cols-1 gap-1 text-sm md:grid-cols-2">
                 {report.created.map((c) => (
                   <li key={c.id}>
-                    <Link className="font-mono text-sky-700 underline" href={`/activos/${c.id}`}>
+                    <Link className="font-mono text-blue-700 underline" href={`/activos/${c.id}`}>
                       {c.code}
                     </Link>{' '}
                     {c.name}
@@ -113,7 +113,7 @@ export function ImportForm() {
                   .slice(0, 100)
                   .map((c) => c.id)
                   .join(',')}`}
-                className="mt-4 inline-block rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white"
+                className="mt-4 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white"
               >
                 Imprimir etiquetas QR de lo importado
               </Link>
