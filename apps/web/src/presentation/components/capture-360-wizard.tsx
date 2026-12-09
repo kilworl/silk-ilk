@@ -149,15 +149,17 @@ export function Capture360Wizard({
     setPreviewIdx(0);
   };
 
-  useEffect(() => {
-    if (!open) {
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
       stopCamera();
       setStep('guide');
       setBusyText(null);
       setUploadProgress(0);
     }
-    return () => stopCamera();
-  }, [open]);
+    onOpenChange(nextOpen);
+  };
+
+  useEffect(() => () => stopCamera(), []);
 
   const startGuidedCamera = async () => {
     try {
@@ -296,7 +298,7 @@ export function Capture360Wizard({
   const pct = Math.min(100, Math.round((frames.length / TARGET_COUNT) * 100));
 
   return (
-    <Drawer.Root open={open} onOpenChange={onOpenChange}>
+    <Drawer.Root open={open} onOpenChange={handleOpenChange}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px]" />
         <Drawer.Content className="pb-safe fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92vh] max-w-2xl flex-col rounded-t-3xl bg-white px-5 pt-3 shadow-2xl outline-none">
@@ -312,7 +314,7 @@ export function Capture360Wizard({
             </div>
             <button
               type="button"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
               className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               aria-label="Cerrar asistente"
             >

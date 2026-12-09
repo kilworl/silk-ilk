@@ -9,7 +9,7 @@ import 'package:wolt_modal_sheet/wolt_modal_sheet.dart';
 
 import '../../../../core/di/core_providers.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../movements/presentation/controllers/movement_providers.dart';
+import '../../../movements/data/datasources/evidence_uploader_impl.dart';
 
 const _kTargetShots = 8;
 const _kAngleLabels = [
@@ -66,8 +66,8 @@ class _Guided360BodyState extends ConsumerState<_Guided360Body> {
       _status = 'Subiendo vistas 360°…';
     });
     try {
-      final uploader = ref.read(evidenceUploaderProvider);
       final api = ref.read(apiClientProvider);
+      final uploader = HttpEvidenceUploader(api);
       final uploaded = <Map<String, dynamic>>[];
 
       for (var i = 0; i < _shots.length; i++) {
@@ -77,10 +77,7 @@ class _Guided360BodyState extends ConsumerState<_Guided360Body> {
         uploaded.add({'objectKey': key, 'angleDeg': ((i / _shots.length) * 360).round()});
       }
 
-      await api.dio.put<void>(
-        '/assets/${widget.assetId}/inspection-360',
-        data: {'frames': uploaded, 'pins': <dynamic>[]},
-      );
+      await api.put('/assets/${widget.assetId}/inspection-360', {'frames': uploaded, 'pins': <dynamic>[]});
 
       if (!mounted) return;
       Navigator.of(widget.sheetContext).pop();
