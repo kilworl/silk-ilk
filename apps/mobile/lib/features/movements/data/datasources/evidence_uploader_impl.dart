@@ -8,7 +8,16 @@ import '../../domain/entities/pending_movement.dart';
 import '../../domain/repositories/evidence_uploader.dart';
 
 class HttpEvidenceUploader implements EvidenceUploader {
-  HttpEvidenceUploader(this._api, {Dio? raw}) : _raw = raw ?? Dio();
+  HttpEvidenceUploader(this._api, {Dio? raw})
+    : _raw =
+          raw ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 20),
+              sendTimeout: const Duration(seconds: 90),
+              receiveTimeout: const Duration(seconds: 30),
+            ),
+          );
 
   final ApiClient _api;
   final Dio _raw;

@@ -102,10 +102,11 @@ class InventoryPage extends ConsumerWidget {
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                         itemCount: assets.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (_, i) => _AssetTile(assets[i])
-                            .animate()
-                            .fadeIn(delay: (i.clamp(0, 8) * 35).ms, duration: 240.ms)
-                            .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                        itemBuilder: (_, i) =>
+                            _AssetTile(assets[i])
+                                .animate()
+                                .fadeIn(delay: (i.clamp(0, 8) * 35).ms, duration: 240.ms)
+                                .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
                       ),
               ),
             ),

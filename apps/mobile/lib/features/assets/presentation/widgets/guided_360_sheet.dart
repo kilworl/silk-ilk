@@ -2,16 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wolt_modal_sheet/wolt_modal_sheet.dart';
 
-import '../../../../core/di/core_providers.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../movements/data/datasources/evidence_uploader_impl.dart';
+import '../controllers/guided_360_controller.dart';
 
-const _kTargetShots = 8;
 const _kAngleLabels = [
   'Frente (0°)',
   'Frente-Der (45°)',
@@ -25,81 +22,55 @@ const _kAngleLabels = [
 
 /// Abre el asistente guiado de captura 360° para que el operario tome de 4 a 8 fotos en círculo.
 void showGuided360Sheet(BuildContext context, {required String assetId, required String assetName}) {
+  final messenger = ScaffoldMessenger.of(context);
   WoltModalSheet.show<void>(
     context: context,
     pageListBuilder: (sheetContext) => [
       WoltModalSheetPage(
         hasTopBarLayer: false,
-        child: _Guided360Body(assetId: assetId, assetName: assetName, sheetContext: sheetContext),
+        child: Guided360Body(
+          assetId: assetId,
+          assetName: assetName,
+          onSaved: () {
+            Navigator.of(sheetContext).pop();
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text('Inspección 360° guardada. Ya puedes verla y marcar defectos en la web.'),
+              ),
+            );
+          },
+          onClose: () => Navigator.of(sheetContext).pop(),
+        ),
       ),
     ],
   );
 }
 
-class _Guided360Body extends ConsumerStatefulWidget {
-  const _Guided360Body({required this.assetId, required this.assetName, required this.sheetContext});
+/// Contenido del asistente. Solo pinta el estado del controlador; no hace E/S por su cuenta.
+class Guided360Body extends ConsumerWidget {
+  const Guided360Body({
+    required this.assetId,
+    required this.assetName,
+    required this.onSaved,
+    required this.onClose,
+    super.key,
+  });
 
   final String assetId;
   final String assetName;
-  final BuildContext sheetContext;
+  final VoidCallback onSaved;
+  final VoidCallback onClose;
 
   @override
-  ConsumerState<_Guided360Body> createState() => _Guided360BodyState();
-}
-
-class _Guided360BodyState extends ConsumerState<_Guided360Body> {
-  final _picker = ImagePicker();
-  final List<XFile> _shots = [];
-  bool _saving = false;
-  String? _status;
-
-  Future<void> _takeNextShot() async {
-    final photo = await _picker.pickImage(source: ImageSource.camera, imageQuality: 82, maxWidth: 1200);
-    if (photo == null || !mounted) return;
-    setState(() => _shots.add(photo));
-  }
-
-  Future<void> _saveAll() async {
-    if (_shots.length < 4 || _saving) return;
-    setState(() {
-      _saving = true;
-      _status = 'Subiendo vistas 360°…';
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(guided360Provider(assetId), (previous, next) {
+      if (previous?.phase != Guided360Phase.done && next.phase == Guided360Phase.done) onSaved();
     });
-    try {
-      final api = ref.read(apiClientProvider);
-      final uploader = HttpEvidenceUploader(api);
-      final uploaded = <Map<String, dynamic>>[];
-
-      for (var i = 0; i < _shots.length; i++) {
-        if (!mounted) return;
-        setState(() => _status = 'Subiendo vista ${i + 1} de ${_shots.length}…');
-        final key = await uploader.uploadFile(File(_shots[i].path));
-        uploaded.add({'objectKey': key, 'angleDeg': ((i / _shots.length) * 360).round()});
-      }
-
-      await api.put('/assets/${widget.assetId}/inspection-360', {'frames': uploaded, 'pins': <dynamic>[]});
-
-      if (!mounted) return;
-      Navigator.of(widget.sheetContext).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Inspección 360° guardada. Ya puedes verla y marcar defectos en la web.'),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _status = 'Error al subir: $e';
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final nextIdx = _shots.length;
-    final nextLabel = nextIdx < _kAngleLabels.length ? _kAngleLabels[nextIdx] : 'Ángulo extra';
-    final progress = (_shots.length / _kTargetShots).clamp(0.0, 1.0);
+    final state = ref.watch(guided360Provider(assetId));
+    final controller = ref.read(guided360Provider(assetId).notifier);
+    final shots = state.shots;
+    final nextLabel = shots.length < _kAngleLabels.length ? _kAngleLabels[shots.length] : 'Ángulo extra';
+    final progress = (shots.length / guided360TargetShots).clamp(0.0, 1.0);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -122,13 +93,20 @@ class _Guided360BodyState extends ConsumerState<_Guided360Body> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Captura 360° guiada',
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                     ),
-                    Text(widget.assetName, style: const TextStyle(fontSize: 13, color: SilkColors.muted)),
+                    Text(assetName, style: const TextStyle(fontSize: 13, color: SilkColors.muted)),
                   ],
                 ),
+              ),
+              IconButton(
+                key: const Key('guided360-close'),
+                tooltip: 'Cerrar',
+                // Siempre hay salida; las fotos quedan guardadas como borrador.
+                onPressed: state.phase == Guided360Phase.uploading ? null : onClose,
+                icon: const Icon(LucideIcons.x),
               ),
             ],
           ),
@@ -140,9 +118,9 @@ class _Guided360BodyState extends ConsumerState<_Guided360Body> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _shots.length >= _kTargetShots
-                      ? '¡Vuelta completa! Ya puedes guardar las ${_shots.length} vistas.'
-                      : 'Paso ${nextIdx + 1} de $_kTargetShots · $nextLabel',
+                  shots.length >= guided360TargetShots
+                      ? '¡Vuelta completa! Ya puedes guardar las ${shots.length} vistas.'
+                      : 'Paso ${shots.length + 1} de $guided360TargetShots · $nextLabel',
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                 ),
                 const SizedBox(height: 4),
@@ -158,52 +136,107 @@ class _Guided360BodyState extends ConsumerState<_Guided360Body> {
               ],
             ),
           ).animate().fadeIn(duration: 240.ms),
-          if (_shots.isNotEmpty) ...[
+          if (shots.isNotEmpty) ...[
             const SizedBox(height: 12),
             SizedBox(
               height: 60,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                itemCount: _shots.length,
+                itemCount: shots.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) => ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Image.file(File(_shots[i].path), width: 60, height: 60, fit: BoxFit.cover),
+                  child: Image.file(
+                    File(shots[i]),
+                    width: 60,
+                    height: 60,
+                    fit: BoxFit.cover,
+                    cacheWidth: 120,
+                    errorBuilder: (_, _, _) => Container(
+                      width: 60,
+                      height: 60,
+                      color: SilkColors.background,
+                      child: const Icon(LucideIcons.imageOff, size: 18, color: SilkColors.muted),
+                    ),
+                  ),
                 ),
               ),
             ),
           ],
-          if (_status != null) ...[
+          if (state.progress != null && state.phase == Guided360Phase.uploading) ...[
             const SizedBox(height: 10),
-            Text(
-              _status!,
-              style: const TextStyle(fontSize: 12, color: SilkColors.primary, fontWeight: FontWeight.w600),
+            Row(
+              children: [
+                const SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: 8),
+                Text(
+                  state.progress!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: SilkColors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (state.error != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              key: const Key('guided360-error'),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.red.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.circleAlert, size: 18, color: Colors.red),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(state.error!, style: const TextStyle(fontSize: 12.5))),
+                ],
+              ),
             ),
           ],
           const SizedBox(height: 16),
           Row(
             children: [
-              if (_shots.isNotEmpty && !_saving)
+              if (shots.isNotEmpty && !state.busy)
                 OutlinedButton(
-                  onPressed: () => setState(() => _shots.removeLast()),
+                  key: const Key('guided360-undo'),
+                  onPressed: controller.undoLast,
                   child: const Icon(LucideIcons.undo2, size: 18),
                 ),
-              if (_shots.isNotEmpty && !_saving) const SizedBox(width: 8),
+              if (shots.isNotEmpty && !state.busy) const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _saving ? null : _takeNextShot,
+                  key: const Key('guided360-shot'),
+                  onPressed: state.busy ? null : controller.takePhoto,
                   icon: const Icon(LucideIcons.camera, size: 18),
-                  label: Text(_shots.isEmpty ? 'Tomar 1ª foto (0°)' : 'Tomar siguiente ángulo'),
+                  label: Text(
+                    state.phase == Guided360Phase.capturing
+                        ? 'Abriendo cámara…'
+                        : shots.isEmpty
+                        ? 'Tomar 1ª foto (0°)'
+                        : 'Tomar siguiente ángulo',
+                  ),
                 ),
               ),
             ],
           ),
-          if (_shots.length >= 4) ...[
+          if (shots.length >= guided360MinShots) ...[
             const SizedBox(height: 10),
             FilledButton.tonalIcon(
-              onPressed: _saving ? null : _saveAll,
-              icon: const Icon(LucideIcons.cloudUpload, size: 18),
-              label: Text(_saving ? 'Subiendo…' : 'Guardar inspección 360° (${_shots.length} vistas)'),
+              key: const Key('guided360-save'),
+              onPressed: state.canSave ? controller.save : null,
+              icon: Icon(state.error != null ? LucideIcons.refreshCw : LucideIcons.cloudUpload, size: 18),
+              label: Text(
+                state.phase == Guided360Phase.uploading
+                    ? 'Subiendo…'
+                    : state.error != null
+                    ? 'Reintentar guardado (${shots.length} vistas)'
+                    : 'Guardar inspección 360° (${shots.length} vistas)',
+              ),
             ),
           ],
         ],
