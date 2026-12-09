@@ -13,6 +13,7 @@ export type Permission =
   | 'user:read'
   | 'user:manage'
   | 'alert:read'
+  | 'alert:configure'
   | 'audit:read';
 
 /**
@@ -36,6 +37,7 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     'user:read',
     'user:manage',
     'alert:read',
+    'alert:configure',
     'audit:read',
   ],
   bodega: [
@@ -47,6 +49,7 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     'project:read',
     'user:read',
     'alert:read',
+    'alert:configure',
   ],
   campo: ['asset:read', 'movement:create', 'project:read', 'user:read'],
   cliente: ['asset:read', 'project:read', 'asset:export'],

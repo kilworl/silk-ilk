@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { ASSET_STATUSES, ASSET_TYPES, type AssetStatus } from '../../domain/asset/asset.js';
+import type { DefectPin, Inspection360Frame } from '../../domain/asset/inspection-360.js';
 import {
   AUDIT_ACTIONS,
   AUDIT_ENTITY_TYPES,
@@ -185,3 +186,24 @@ export const auditLog = pgTable(
     index('audit_log_actor_idx').on(t.actorId, t.occurredAt),
   ],
 );
+
+/** Configuración global de umbrales de alertas (editable por admin y bodega). */
+export const alertSettings = pgTable('alert_settings', {
+  id: varchar('id', { length: 24 }).primaryKey(),
+  prolongedUseDays: integer('prolonged_use_days').notNull(),
+  maintenanceDays: integer('maintenance_days').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Inspección visual 360° (frames reales + pines de defectos) por activo. */
+export const assetInspections360 = pgTable('asset_inspections_360', {
+  assetId: uuid('asset_id')
+    .primaryKey()
+    .references(() => assets.id),
+  frames: jsonb('frames').notNull().$type<Inspection360Frame[]>(),
+  pins: jsonb('pins').notNull().$type<DefectPin[]>(),
+  capturedById: uuid('captured_by_id').notNull(),
+  capturedByName: varchar('captured_by_name', { length: 120 }).notNull(),
+  capturedAt: timestamp('captured_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -8,6 +8,7 @@ import { canExport, canRegisterMovements } from '@/domain/catalog';
 import { AppError } from '@/domain/errors';
 import { movementCategory } from '@/domain/movement';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
+import { Asset360Inspector } from '@/presentation/components/asset-360-inspector';
 import { ExportLinks } from '@/presentation/components/export-links';
 import { formatDateTime } from '@/presentation/components/format';
 import { MovementChip } from '@/presentation/components/movement-chip';
@@ -23,11 +24,12 @@ export const metadata: Metadata = { title: 'Detalle de activo' };
 export default async function AssetPage({ params, searchParams }: PageProps<'/activos/[id]'>) {
   const [{ id }, { nuevo }] = await Promise.all([params, searchParams]);
   const container = await getContainer();
-  const [detail, projects, users] = await withSessionGuard(() =>
+  const [detail, projects, users, inspection360] = await withSessionGuard(() =>
     Promise.all([
       getAssetDetail(container, id),
       container.catalog.projects(),
       container.catalog.users(),
+      container.assets.getInspection360(id).catch(() => null),
     ]),
   ).catch((error) => {
     if (error instanceof AppError && (error.status === 404 || error.status === 400)) notFound();
@@ -98,6 +100,13 @@ export default async function AssetPage({ params, searchParams }: PageProps<'/ac
           </Link>
         </Card>
       </div>
+      <Asset360Inspector
+        assetId={asset.id}
+        assetName={asset.name}
+        currentUserName={container.session.user.name}
+        canEdit={canRegisterMovements(container.session.user.role)}
+        initialInspection={inspection360}
+      />
       {canRegisterMovements(container.session.user.role) && (
         <RegisterMovementForm
           assetId={asset.id}

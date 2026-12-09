@@ -1,7 +1,12 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:skeletonizer/skeletonizer.dart';
+import 'package:wolt_modal_sheet/wolt_modal_sheet.dart';
 
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/silk_card.dart';
 import '../../../movements/presentation/widgets/sync_banner.dart';
 import '../../domain/entities/asset.dart';
@@ -21,8 +26,16 @@ class InventoryPage extends ConsumerWidget {
         title: const Text('Activos'),
         actions: [
           IconButton(
+            tooltip: 'Filtros',
+            icon: Badge(
+              isLabelVisible: filter.status != null,
+              child: const Icon(LucideIcons.slidersHorizontal, size: 20),
+            ),
+            onPressed: () => _showFilterSheet(context, ref, filter.status),
+          ),
+          IconButton(
             tooltip: 'Escanear QR',
-            icon: const Icon(Icons.qr_code_scanner),
+            icon: const Icon(LucideIcons.scanLine, size: 20),
             onPressed: () => context.push('/scan'),
           ),
         ],
@@ -38,7 +51,7 @@ class InventoryPage extends ConsumerWidget {
               initialValue: filter.search,
               textInputAction: TextInputAction.search,
               decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: Icon(LucideIcons.search, size: 18),
                 hintText: 'Código, nombre o marca',
               ),
               onFieldSubmitted: ref.read(inventoryFilterProvider.notifier).setSearch,
@@ -60,7 +73,24 @@ class InventoryPage extends ConsumerWidget {
             child: RefreshIndicator(
               onRefresh: () => ref.refresh(inventoryProvider.future),
               child: inventory.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => Skeletonizer(
+                  enabled: true,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: 6,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) => _AssetTile(
+                      Asset(
+                        id: 'skel-$i',
+                        code: 'ILK-000$i',
+                        name: 'Herramienta de ejemplo industrial',
+                        type: AssetType.herramienta,
+                        status: AssetStatus.disponible,
+                        location: 'Bodega Principal Cartagena',
+                      ),
+                    ),
+                  ),
+                ),
                 error: (e, _) => ListView(
                   children: [Padding(padding: const EdgeInsets.all(24), child: Text('$e'))],
                 ),
@@ -72,7 +102,10 @@ class InventoryPage extends ConsumerWidget {
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                         itemCount: assets.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
-                        itemBuilder: (_, i) => _AssetTile(assets[i]),
+                        itemBuilder: (_, i) => _AssetTile(assets[i])
+                            .animate()
+                            .fadeIn(delay: (i.clamp(0, 8) * 35).ms, duration: 240.ms)
+                            .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
                       ),
               ),
             ),
@@ -83,6 +116,68 @@ class InventoryPage extends ConsumerWidget {
   }
 
   void _status(WidgetRef ref, AssetStatus? s) => ref.read(inventoryFilterProvider.notifier).setStatus(s);
+
+  void _showFilterSheet(BuildContext context, WidgetRef ref, AssetStatus? current) {
+    WoltModalSheet.show<void>(
+      context: context,
+      pageListBuilder: (sheetContext) => [
+        WoltModalSheetPage(
+          hasTopBarLayer: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Filtrar por estado', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                _SheetOption(
+                  label: 'Todos los estados',
+                  selected: current == null,
+                  onTap: () {
+                    _status(ref, null);
+                    Navigator.of(sheetContext).pop();
+                  },
+                ),
+                for (final s in AssetStatus.values.where((s) => s != AssetStatus.baja))
+                  _SheetOption(
+                    label: s.label,
+                    selected: current == s,
+                    onTap: () {
+                      _status(ref, s);
+                      Navigator.of(sheetContext).pop();
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SheetOption extends StatelessWidget {
+  const _SheetOption({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    tileColor: selected ? SilkColors.primary.withValues(alpha: 0.08) : Colors.transparent,
+    title: Text(
+      label,
+      style: TextStyle(
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        color: selected ? SilkColors.primary : null,
+      ),
+    ),
+    trailing: selected ? const Icon(LucideIcons.check, color: SilkColors.primary, size: 18) : null,
+    onTap: onTap,
+  );
 }
 
 class _FilterChip extends StatelessWidget {
@@ -117,7 +212,7 @@ class _AssetTile extends StatelessWidget {
           color: StatusChip.colorFor(asset.status).withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(Icons.qr_code_2, color: StatusChip.colorFor(asset.status)),
+        child: Icon(LucideIcons.qrCode, color: StatusChip.colorFor(asset.status), size: 22),
       ),
       title: Text(asset.name, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text('${asset.code} · ${asset.location ?? 'Sin ubicación'}'),

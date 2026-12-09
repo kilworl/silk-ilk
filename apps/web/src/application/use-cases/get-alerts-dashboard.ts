@@ -1,4 +1,4 @@
-import type { Alert } from '@/domain/alert';
+import type { Alert, AlertThresholds } from '@/domain/alert';
 import type { AssetStatus } from '@/domain/asset';
 import type { AssetGateway, CatalogGateway } from '../ports/gateways';
 import { buildLookup } from './lookup';
@@ -12,7 +12,14 @@ export interface AlertsDashboard {
   rows: AlertRow[];
   summary: Record<AssetStatus, number>;
   totalAssets: number;
+  thresholds: AlertThresholds;
+  defaults: AlertThresholds;
 }
+
+const FALLBACK_THRESHOLDS: AlertThresholds = {
+  prolongedUseDays: 30,
+  maintenanceDays: 7,
+};
 
 export const getAlertsDashboard = async (deps: {
   assets: AssetGateway;
@@ -24,9 +31,13 @@ export const getAlertsDashboard = async (deps: {
     deps.catalog.users(),
   ]);
   const lookup = buildLookup(projects, users);
+  const defaults = report.defaults ?? FALLBACK_THRESHOLDS;
+  const thresholds = report.thresholds ?? defaults;
   return {
     summary: report.summary,
     totalAssets: Object.values(report.summary).reduce((a, b) => a + b, 0),
+    thresholds,
+    defaults,
     rows: report.alerts.map((alert) => ({
       ...alert,
       projectName: lookup.project(alert.projectId)?.name ?? null,

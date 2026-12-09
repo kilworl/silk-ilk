@@ -7,6 +7,7 @@ import { canManageCatalog, ROLE_DESCRIPTION, ROLE_LABEL, ROLES, type Role } from
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
 import { toggleUserAction } from '@/presentation/actions/catalog-actions';
 import { AuditPanel } from '@/presentation/components/audit-panel';
+import { ClientProjectsButton } from '@/presentation/components/client-projects-button';
 import { PageHeader } from '@/presentation/components/page-header';
 import { RoleBadge } from '@/presentation/components/role-pill';
 import { ToggleActiveButton } from '@/presentation/components/toggle-active-button';
@@ -127,6 +128,13 @@ export default async function RolesPage() {
                       </span>
                     </td>
                     <td className="px-5 py-3 text-right">
+                      {u.role === 'cliente' && (
+                        <ClientProjectsButton
+                          userId={u.id}
+                          userName={u.name}
+                          projects={overview.projects}
+                        />
+                      )}
                       {u.id !== container.session.user.id && (
                         <ToggleActiveButton
                           active={u.active}

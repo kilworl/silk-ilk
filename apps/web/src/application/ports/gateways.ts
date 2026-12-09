@@ -1,5 +1,6 @@
-import type { AlertsReport } from '@/domain/alert';
+import type { AlertsReport, AlertThresholds } from '@/domain/alert';
 import type { AuditAction, AuditEntity, AuditEntry } from '@/domain/audit';
+import type { AssetInspection360View, DefectPin } from '@/domain/inspection-360';
 import type { ImportReport } from '@/domain/inventory-import';
 import type { Asset, AssetStatus, AssetType } from '@/domain/asset';
 import type { Project, Role, Session, User } from '@/domain/catalog';
@@ -75,6 +76,7 @@ export interface AssetGateway {
   history(id: string): Promise<Movement[]>;
   create(input: NewAsset): Promise<Asset>;
   alerts(): Promise<AlertsReport>;
+  updateAlertThresholds(input: AlertThresholds): Promise<AlertThresholds>;
   dashboard(): Promise<DashboardReport>;
   movements(query: MovementQuery): Promise<{ items: MovementListItem[]; total: number }>;
   exportMovements(
@@ -86,6 +88,12 @@ export interface AssetGateway {
   exportHistory(assetId: string, format: 'xlsx' | 'pdf'): Promise<ExportFile>;
   importTemplate(): Promise<ExportFile>;
   importInventory(file: ArrayBuffer, options: { dryRun: boolean }): Promise<ImportReport>;
+  getInspection360(assetId: string): Promise<AssetInspection360View | null>;
+  saveInspection360(
+    assetId: string,
+    input: { frames: { objectKey: string; angleDeg: number }[]; pins?: DefectPin[] },
+  ): Promise<AssetInspection360View>;
+  updateInspection360Pins(assetId: string, pins: DefectPin[]): Promise<AssetInspection360View>;
 }
 
 export interface NewMovementType {
@@ -146,6 +154,8 @@ export interface CatalogGateway {
   updateProject(id: string, patch: ProjectPatch): Promise<Project>;
   createUser(input: NewUser): Promise<User>;
   updateUser(id: string, patch: UserPatch): Promise<User>;
+  userProjects?(userId: string): Promise<string[]>;
+  setUserProjects?(userId: string, projectIds: string[]): Promise<string[]>;
 }
 
 export interface AuthGateway {

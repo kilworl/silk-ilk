@@ -4,6 +4,7 @@ import { getAlertsDashboard } from '@/application/use-cases/get-alerts-dashboard
 import { ALERT_LABEL, ALERT_TONE } from '@/domain/alert';
 import { ASSET_STATUSES, ASSET_STATUS_LABEL } from '@/domain/asset';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
+import { AlertsGuideAndConfig } from '@/presentation/components/alerts-guide-and-config';
 import { Badge } from '@/presentation/components/badge';
 import { PageHeader } from '@/presentation/components/page-header';
 
@@ -12,12 +13,20 @@ export const metadata: Metadata = { title: 'Alertas' };
 export default async function AlertsPage() {
   const container = await getContainer();
   const dashboard = await withSessionGuard(() => getAlertsDashboard(container));
+  const role = container.session.user.role;
+  const canConfigure = role === 'admin' || role === 'bodega';
 
   return (
     <>
       <PageHeader
         title="Alertas y reportes"
         description={`${dashboard.totalAssets} activos en total`}
+      />
+      <AlertsGuideAndConfig
+        thresholds={dashboard.thresholds}
+        defaults={dashboard.defaults}
+        canConfigure={canConfigure}
+        defaultExpanded={dashboard.rows.length === 0}
       />
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
         {ASSET_STATUSES.map((status) => (
@@ -48,7 +57,7 @@ export default async function AlertsPage() {
             {dashboard.rows.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
-                  Sin alertas activas. 👌
+                  Sin alertas activas.
                 </td>
               </tr>
             )}

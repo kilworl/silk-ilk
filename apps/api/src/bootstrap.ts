@@ -4,11 +4,14 @@ import type { Env } from './infrastructure/config/env.js';
 import { createDatabase } from './infrastructure/db/client.js';
 import { ExcelJsPdfKitRenderer } from './infrastructure/reports/exceljs-pdfkit-renderer.js';
 import { ExcelJsSpreadsheetGateway } from './infrastructure/reports/exceljs-spreadsheet-gateway.js';
+import { DrizzleAlertSettingsRepository } from './infrastructure/repositories/drizzle-alert-settings-repository.js';
 import { DrizzleAssetRepository } from './infrastructure/repositories/drizzle-asset-repository.js';
+import { DrizzleInspection360Repository } from './infrastructure/repositories/drizzle-inspection-360-repository.js';
 import { DrizzleAuditLogRepository } from './infrastructure/repositories/drizzle-audit-log-repository.js';
 import { DrizzleMovementRepository } from './infrastructure/repositories/drizzle-movement-repository.js';
 import { DrizzleMovementTypeRepository } from './infrastructure/repositories/drizzle-movement-type-repository.js';
 import { DrizzleProjectRepository } from './infrastructure/repositories/drizzle-project-repository.js';
+import { DrizzleUserProjectsRepository } from './infrastructure/repositories/drizzle-user-projects-repository.js';
 import { DrizzleUserRepository } from './infrastructure/repositories/drizzle-user-repository.js';
 import { BcryptPasswordHasher } from './infrastructure/security/bcrypt-password-hasher.js';
 import { SystemClock, UuidGenerator } from './infrastructure/security/system.js';
@@ -43,6 +46,9 @@ export const bootstrap = async (
           prolongedUseDays: env.ALERT_PROLONGED_USE_DAYS,
           maintenanceDays: env.ALERT_MAINTENANCE_DAYS,
         },
+        alertSettings: new DrizzleAlertSettingsRepository(db),
+        inspections360: new DrizzleInspection360Repository(db),
+        userProjects: new DrizzleUserProjectsRepository(db),
         storage,
         images: new SharpImageProcessor(),
         renderer: new ExcelJsPdfKitRenderer(),

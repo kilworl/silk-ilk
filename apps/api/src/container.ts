@@ -1,11 +1,15 @@
 import type { AlertThresholds } from './domain/alert/alert.js';
+import type { AssetInspection360 } from './domain/asset/inspection-360.js';
 import { toPublicUser } from './domain/user/user.js';
 import type {
+  AlertSettingsRepository,
   AssetRepository,
   AuditLogRepository,
+  Inspection360Repository,
   MovementRepository,
   MovementTypeRepository,
   ProjectRepository,
+  UserProjectsRepository,
   UserRepository,
 } from './application/ports/repositories.js';
 import type {
@@ -26,12 +30,20 @@ import {
   ExportInventoryUseCase,
   ExportMovementsUseCase,
 } from './application/use-cases/export-reports.js';
-import { GetAlertsUseCase } from './application/use-cases/get-alerts.js';
+import {
+  GetAlertsUseCase,
+  UpdateAlertThresholdsUseCase,
+} from './application/use-cases/get-alerts.js';
 import { GetDashboardUseCase } from './application/use-cases/get-dashboard.js';
 import { ListMovementsUseCase } from './application/use-cases/list-movements.js';
 import { DEFAULT_TIME_ZONE } from './domain/dashboard/dashboard.js';
 import { GetAssetHistoryUseCase } from './application/use-cases/get-asset-history.js';
 import { GetAssetUseCase } from './application/use-cases/get-asset.js';
+import {
+  GetInspection360UseCase,
+  SaveInspection360UseCase,
+  UpdateInspection360PinsUseCase,
+} from './application/use-cases/inspection-360.js';
 import {
   GetImportTemplateUseCase,
   ImportInventoryUseCase,
@@ -40,7 +52,11 @@ import { ListAssetsUseCase } from './application/use-cases/list-assets.js';
 import { ListAuditLogUseCase } from './application/use-cases/list-audit-log.js';
 import { ListUsersUseCase } from './application/use-cases/list-users.js';
 import { LoginUseCase } from './application/use-cases/login.js';
-import { CreateUserUseCase, UpdateUserUseCase } from './application/use-cases/manage-users.js';
+import {
+  CreateUserUseCase,
+  ManageUserProjectsUseCase,
+  UpdateUserUseCase,
+} from './application/use-cases/manage-users.js';
 import {
   CreateMovementTypeUseCase,
   ListMovementTypesUseCase,
@@ -66,6 +82,9 @@ export interface Dependencies {
   ids: IdGenerator;
   clock: Clock;
   alertThresholds: AlertThresholds;
+  alertSettings?: AlertSettingsRepository;
+  userProjects?: UserProjectsRepository;
+  inspections360?: Inspection360Repository;
   storage: ObjectStorage;
   images: ImageProcessor;
   renderer: ReportRenderer;
@@ -78,6 +97,27 @@ export interface Dependencies {
 /** Composition root: aquí (y solo aquí) se conectan casos de uso con sus adaptadores. */
 export const createUseCases = (d: Dependencies) => {
   const audit = new AuditTrail(d.auditLog, d.ids, d.clock);
+  let memAlertThresholds: AlertThresholds | null = null;
+  const alertSettings: AlertSettingsRepository = d.alertSettings ?? {
+    get: async () => memAlertThresholds,
+    save: async (next) => {
+      memAlertThresholds = next;
+    },
+  };
+  const memUserProjects = new Map<string, string[]>();
+  const userProjects: UserProjectsRepository = d.userProjects ?? {
+    listProjectIds: async (userId) => memUserProjects.get(userId) ?? [],
+    setProjectIds: async (userId, ids) => {
+      memUserProjects.set(userId, ids);
+    },
+  };
+  const memInspections = new Map<string, AssetInspection360>();
+  const inspections360: Inspection360Repository = d.inspections360 ?? {
+    findByAssetId: async (assetId) => memInspections.get(assetId) ?? null,
+    save: async (record) => {
+      memInspections.set(record.assetId, record);
+    },
+  };
   const movementTypes = new MovementTypeCatalog(d.movementTypes);
   const registerMovement = new RegisterMovementUseCase(
     d.assets,
@@ -103,8 +143,17 @@ export const createUseCases = (d: Dependencies) => {
     importInventory: new ImportInventoryUseCase(d.assets, d.spreadsheet, d.ids, d.clock, audit),
     getImportTemplate: new GetImportTemplateUseCase(d.spreadsheet),
     listAuditLog: new ListAuditLogUseCase(d.auditLog, d.users),
-    listAssets: new ListAssetsUseCase(d.assets),
-    getAsset: new GetAssetUseCase(d.assets, movementTypes),
+    listAssets: new ListAssetsUseCase(d.assets, userProjects),
+    getAsset: new GetAssetUseCase(d.assets, movementTypes, userProjects),
+    getInspection360: new GetInspection360UseCase(inspections360, d.storage),
+    saveInspection360: new SaveInspection360UseCase(
+      d.assets,
+      d.users,
+      inspections360,
+      d.storage,
+      d.clock,
+    ),
+    updateInspection360Pins: new UpdateInspection360PinsUseCase(inspections360, d.storage, d.clock),
     listMovementTypes: new ListMovementTypesUseCase(movementTypes),
     createMovementType: new CreateMovementTypeUseCase(d.movementTypes, d.ids, audit),
     updateMovementType: new UpdateMovementTypeUseCase(d.movementTypes, audit),
@@ -123,13 +172,15 @@ export const createUseCases = (d: Dependencies) => {
     })),
     registerMovement,
     syncMovements: new SyncMovementsUseCase(registerMovement),
-    getAlerts: new GetAlertsUseCase(d.assets, d.clock, d.alertThresholds),
-    listProjects: new ListProjectsUseCase(d.projects),
+    getAlerts: new GetAlertsUseCase(d.assets, d.clock, d.alertThresholds, alertSettings),
+    updateAlertThresholds: new UpdateAlertThresholdsUseCase(alertSettings, d.alertThresholds),
+    listProjects: new ListProjectsUseCase(d.projects, userProjects),
     createProject: new CreateProjectUseCase(d.projects, d.ids, d.clock, audit),
     updateProject: new UpdateProjectUseCase(d.projects, audit),
     listUsers: new ListUsersUseCase(d.users),
     createUser: new CreateUserUseCase(d.users, d.hasher, d.ids, d.clock, audit),
     updateUser: new UpdateUserUseCase(d.users, d.hasher, audit),
+    manageUserProjects: new ManageUserProjectsUseCase(d.users, userProjects),
     presignUpload: new PresignUploadUseCase(d.storage, d.ids),
     exportInventory: new ExportInventoryUseCase(d.assets, d.renderer, lookups),
     exportAssetHistory: new ExportAssetHistoryUseCase(getAssetHistory, d.renderer, async () => ({

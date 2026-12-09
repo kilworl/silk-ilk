@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import type { UseCases } from '../../../container.js';
 import { authenticate } from '../plugins/auth.js';
 import {
@@ -53,5 +54,34 @@ export const catalogRoutes = (useCases: UseCases) => async (app: FastifyInstance
     return useCases.updateUser.execute(request.actor, id, UpdateUserBody.parse(request.body));
   });
 
+  app.get('/users/:id/projects', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    return { projectIds: await useCases.manageUserProjects.get(request.actor, id) };
+  });
+
+  const SetUserProjectsBody = z.object({
+    projectIds: z.array(z.string().uuid()),
+  });
+
+  app.put('/users/:id/projects', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const { projectIds } = SetUserProjectsBody.parse(request.body);
+    return {
+      projectIds: await useCases.manageUserProjects.set(request.actor, id, projectIds),
+    };
+  });
+
   app.get('/alerts', async (request) => useCases.getAlerts.execute(request.actor));
+
+  const UpdateAlertSettingsBody = z.object({
+    prolongedUseDays: z.coerce.number().int().min(1).max(365),
+    maintenanceDays: z.coerce.number().int().min(1).max(365),
+  });
+
+  app.patch('/alerts/settings', async (request) =>
+    useCases.updateAlertThresholds.execute(
+      request.actor,
+      UpdateAlertSettingsBody.parse(request.body),
+    ),
+  );
 };

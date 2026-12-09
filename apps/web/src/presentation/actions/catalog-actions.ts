@@ -57,3 +57,35 @@ export async function toggleUserAction(id: string, active: boolean): Promise<voi
   await updateUser({ catalog }, id, { active });
   revalidatePath('/usuarios');
 }
+
+export async function getUserProjectsAction(
+  userId: string,
+): Promise<{ ok: boolean; projectIds?: string[]; error?: string }> {
+  const { catalog } = await getContainer();
+  try {
+    const projectIds = (await catalog.userProjects?.(userId)) ?? [];
+    return { ok: true, projectIds };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof AppError ? error.message : 'No se pudieron consultar los proyectos.',
+    };
+  }
+}
+
+export async function setUserProjectsAction(
+  userId: string,
+  projectIds: string[],
+): Promise<{ ok: boolean; projectIds?: string[]; error?: string }> {
+  const { catalog } = await getContainer();
+  try {
+    const saved = (await catalog.setUserProjects?.(userId, projectIds)) ?? projectIds;
+    revalidatePath('/usuarios');
+    return { ok: true, projectIds: saved };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof AppError ? error.message : 'No se pudieron guardar los proyectos.',
+    };
+  }
+}

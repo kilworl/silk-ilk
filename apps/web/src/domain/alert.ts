@@ -13,9 +13,16 @@ export interface Alert {
   since: string;
 }
 
+export interface AlertThresholds {
+  prolongedUseDays: number;
+  maintenanceDays: number;
+}
+
 export interface AlertsReport {
   alerts: Alert[];
   summary: Record<AssetStatus, number>;
+  thresholds?: AlertThresholds;
+  defaults?: AlertThresholds;
 }
 
 export const ALERT_LABEL: Record<AlertType, string> = {

@@ -1,4 +1,3 @@
-import { Activity, Boxes, CircleCheck, HardHat } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getDashboard } from '@/application/use-cases/get-dashboard';
@@ -6,10 +5,10 @@ import { ALERT_LABEL, type AlertType } from '@/domain/alert';
 import { assetsInField, monthLabel, shareOf } from '@/domain/dashboard';
 import { MOVEMENT_CATEGORY_LABEL, type MovementCategory } from '@/domain/movement';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
+import { DashboardKpis } from '@/presentation/components/dashboard-kpis';
 import { MonthlyChart } from '@/presentation/components/monthly-chart';
 import { MovementIcon } from '@/presentation/components/movement-chip';
 import { Card } from '@/presentation/components/ui/card';
-import { KpiCard } from '@/presentation/components/ui/kpi-card';
 import { ProgressBar } from '@/presentation/components/ui/progress-bar';
 import { ALERT_ACCENT, CATEGORY_STYLE } from '@/presentation/theme/tokens';
 
@@ -44,29 +43,14 @@ export default async function DashboardPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Total activos" value={report.totalAssets} icon={Boxes} />
-        <KpiCard
-          label="Movimientos hoy"
-          value={report.movementsToday}
-          icon={Activity}
-          accent="bg-violet-50 text-violet-600"
-        />
-        <KpiCard
-          label="En obra"
-          value={assetsInField(report.statusSummary)}
-          hint="En uso o prestados"
-          icon={HardHat}
-          accent="bg-amber-50 text-amber-600"
-        />
-        <KpiCard
-          label="Disponibles"
-          value={report.statusSummary.disponible ?? 0}
-          hint="Listos en bodega"
-          icon={CircleCheck}
-          accent="bg-emerald-50 text-emerald-600"
-        />
-      </div>
+      <DashboardKpis
+        data={{
+          totalAssets: report.totalAssets,
+          movementsToday: report.movementsToday,
+          inField: assetsInField(report.statusSummary),
+          available: report.statusSummary.disponible ?? 0,
+        }}
+      />
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card

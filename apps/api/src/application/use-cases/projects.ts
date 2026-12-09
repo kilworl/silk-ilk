@@ -6,18 +6,28 @@ import {
   type ProjectPatch,
 } from '../../domain/project/project.js';
 import { ConflictError, NotFoundError } from '../../domain/shared/errors.js';
-import type { ProjectRepository } from '../ports/repositories.js';
+import type { ProjectRepository, UserProjectsRepository } from '../ports/repositories.js';
 import type { Actor, Clock, IdGenerator } from '../ports/services.js';
 import type { AuditTrail } from '../services/audit-trail.js';
 import { authorize } from './authorize.js';
 
 export class ListProjectsUseCase {
-  constructor(private readonly projects: ProjectRepository) {}
+  constructor(
+    private readonly projects: ProjectRepository,
+    private readonly userProjects?: UserProjectsRepository,
+  ) {}
 
-  execute(actor: Actor, options: { includeInactive?: boolean } = {}): Promise<Project[]> {
+  async execute(actor: Actor, options: { includeInactive?: boolean } = {}): Promise<Project[]> {
     authorize(actor, 'project:read');
     if (options.includeInactive) authorize(actor, 'project:manage');
-    return this.projects.list({ activeOnly: !options.includeInactive });
+    const list = await this.projects.list({ activeOnly: !options.includeInactive });
+    if (actor.role === 'cliente' && this.userProjects) {
+      const assigned = await this.userProjects.listProjectIds(actor.id);
+      if (assigned.length > 0) {
+        return list.filter((p) => assigned.includes(p.id));
+      }
+    }
+    return list;
   }
 }
 

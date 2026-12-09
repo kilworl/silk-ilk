@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/utils/formatters.dart';
@@ -15,6 +16,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/silk_tokens.dart';
 import '../../../../core/widgets/silk_card.dart';
 import '../../domain/entities/asset_qr.dart';
+import '../widgets/guided_360_sheet.dart';
 import '../widgets/movement_chip.dart';
 import '../widgets/status_chip.dart';
 
@@ -114,6 +116,38 @@ class _AssetDetail extends ConsumerWidget {
               ],
             ),
           ),
+          if (canMove) ...[
+            const SizedBox(height: 16),
+            SilkCard(
+              onTap: () => showGuided360Sheet(context, assetId: asset.id, assetName: asset.name),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: SilkColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(LucideIcons.rotate3d, color: SilkColors.primary),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Captura 360° guiada', style: TextStyle(fontWeight: FontWeight.w700)),
+                        Text(
+                          'Toma 4–8 ángulos reales alrededor del equipo para revisar defectos en la web',
+                          style: TextStyle(fontSize: 12, color: SilkColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(LucideIcons.chevronRight, color: SilkColors.muted, size: 18),
+                ],
+              ),
+            ),
+          ],
           if (canMove && allowed.isNotEmpty) ...[
             const SizedBox(height: 20),
             const Text('Registrar movimiento', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),

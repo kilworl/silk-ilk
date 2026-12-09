@@ -120,6 +120,11 @@ export class DrizzleAssetRepository implements AssetRepository {
       filter.status ? eq(assets.status, filter.status) : undefined,
       filter.type ? eq(assets.type, filter.type) : undefined,
       filter.projectId ? eq(assets.currentProjectId, filter.projectId) : undefined,
+      filter.projectIds !== undefined
+        ? filter.projectIds.length > 0
+          ? inArray(assets.currentProjectId, filter.projectIds)
+          : sql`false`
+        : undefined,
       filter.responsibleId ? eq(assets.currentResponsibleId, filter.responsibleId) : undefined,
     ];
     if (filter.search) {

@@ -9,7 +9,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <Sidebar role={user.role} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar user={user} />
-        <main className="flex-1 p-4 md:px-8 md:py-6">{children}</main>
+        <main className="flex-1 px-4 pb-24 pt-4 md:px-8 md:py-6">{children}</main>
       </div>
     </div>
   );

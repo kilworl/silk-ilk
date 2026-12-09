@@ -7,7 +7,7 @@ import {
   type PublicUser,
   type UserPatch,
 } from '../../domain/user/user.js';
-import type { UserRepository } from '../ports/repositories.js';
+import type { UserProjectsRepository, UserRepository } from '../ports/repositories.js';
 import type { Actor, Clock, IdGenerator, PasswordHasher } from '../ports/services.js';
 import type { AuditTrail } from '../services/audit-trail.js';
 import { authorize } from './authorize.js';
@@ -75,5 +75,28 @@ export class UpdateUserUseCase {
       after: { ...result, ...(patch.password ? { passwordChanged: true } : {}) },
     });
     return result;
+  }
+}
+
+export class ManageUserProjectsUseCase {
+  constructor(
+    private readonly users: UserRepository,
+    private readonly userProjects: UserProjectsRepository,
+  ) {}
+
+  async get(actor: Actor, userId: string): Promise<string[]> {
+    authorize(actor, 'user:manage');
+    const user = await this.users.findById(userId);
+    if (!user) throw new NotFoundError('Usuario no encontrado.');
+    return this.userProjects.listProjectIds(userId);
+  }
+
+  async set(actor: Actor, userId: string, projectIds: string[]): Promise<string[]> {
+    authorize(actor, 'user:manage');
+    const user = await this.users.findById(userId);
+    if (!user) throw new NotFoundError('Usuario no encontrado.');
+    const unique = [...new Set(projectIds)];
+    await this.userProjects.setProjectIds(userId, unique);
+    return unique;
   }
 }

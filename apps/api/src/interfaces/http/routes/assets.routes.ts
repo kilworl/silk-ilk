@@ -1,4 +1,6 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { DEFECT_SEVERITIES } from '../../../domain/asset/inspection-360.js';
 import type { UseCases } from '../../../container.js';
 import { authenticate } from '../plugins/auth.js';
 import {
@@ -67,5 +69,46 @@ export const assetRoutes = (useCases: UseCases) => async (app: FastifyInstance) 
     const { format } = ExportQuery.pick({ format: true }).parse(request.query);
     const file = await useCases.exportAssetHistory.execute(request.actor, id, format);
     return sendFile(reply, file);
+  });
+
+  const DefectPinSchema = z.object({
+    id: z.string().min(1).max(64),
+    frameIndex: z.number().int().min(0).max(35),
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    severity: z.enum(DEFECT_SEVERITIES),
+    note: z.string().trim().min(1).max(240),
+    createdByName: z.string().trim().min(1).max(120),
+    createdAt: z.string().min(1).max(64),
+  });
+
+  const SaveInspection360Body = z.object({
+    frames: z
+      .array(
+        z.object({
+          objectKey: z.string().min(3).max(240),
+          angleDeg: z.number().min(0).max(360),
+        }),
+      )
+      .min(4)
+      .max(36),
+    pins: z.array(DefectPinSchema).max(100).optional(),
+  });
+
+  app.get('/assets/:id/inspection-360', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    return { inspection: await useCases.getInspection360.execute(request.actor, id) };
+  });
+
+  app.put('/assets/:id/inspection-360', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const body = SaveInspection360Body.parse(request.body);
+    return { inspection: await useCases.saveInspection360.execute(request.actor, id, body) };
+  });
+
+  app.patch('/assets/:id/inspection-360/pins', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const { pins } = z.object({ pins: z.array(DefectPinSchema).max(100) }).parse(request.body);
+    return { inspection: await useCases.updateInspection360Pins.execute(request.actor, id, pins) };
   });
 };

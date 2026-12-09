@@ -18,8 +18,9 @@ import type {
   ProjectPatch,
   UserPatch,
 } from '@/application/ports/gateways';
-import type { AlertsReport } from '@/domain/alert';
+import type { AlertsReport, AlertThresholds } from '@/domain/alert';
 import type { AuditEntry } from '@/domain/audit';
+import type { AssetInspection360View, DefectPin } from '@/domain/inspection-360';
 import { XLSX_MIME, type ImportReport } from '@/domain/inventory-import';
 import type { Asset } from '@/domain/asset';
 import type { Project, Session, User } from '@/domain/catalog';
@@ -69,6 +70,13 @@ export class HttpAssetGateway implements AssetGateway {
 
   alerts() {
     return this.api.request<AlertsReport>('/alerts');
+  }
+
+  updateAlertThresholds(input: AlertThresholds) {
+    return this.api.request<AlertThresholds>('/alerts/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
   }
 
   dashboard() {
@@ -121,6 +129,32 @@ export class HttpAssetGateway implements AssetGateway {
       XLSX_MIME,
       [422],
     );
+  }
+
+  async getInspection360(assetId: string) {
+    const { inspection } = await this.api.request<{ inspection: AssetInspection360View | null }>(
+      `/assets/${encodeURIComponent(assetId)}/inspection-360`,
+    );
+    return inspection;
+  }
+
+  async saveInspection360(
+    assetId: string,
+    input: { frames: { objectKey: string; angleDeg: number }[]; pins?: DefectPin[] },
+  ) {
+    const { inspection } = await this.api.request<{ inspection: AssetInspection360View }>(
+      `/assets/${encodeURIComponent(assetId)}/inspection-360`,
+      { method: 'PUT', body: JSON.stringify(input) },
+    );
+    return inspection;
+  }
+
+  async updateInspection360Pins(assetId: string, pins: DefectPin[]) {
+    const { inspection } = await this.api.request<{ inspection: AssetInspection360View }>(
+      `/assets/${encodeURIComponent(assetId)}/inspection-360/pins`,
+      { method: 'PATCH', body: JSON.stringify({ pins }) },
+    );
+    return inspection;
   }
 }
 
@@ -186,6 +220,19 @@ export class HttpCatalogGateway implements CatalogGateway {
 
   updateUser(id: string, patch: UserPatch) {
     return this.api.request<User>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+  }
+
+  async userProjects(userId: string) {
+    const res = await this.api.request<{ projectIds: string[] }>(`/users/${userId}/projects`);
+    return res.projectIds;
+  }
+
+  async setUserProjects(userId: string, projectIds: string[]) {
+    const res = await this.api.request<{ projectIds: string[] }>(`/users/${userId}/projects`, {
+      method: 'PUT',
+      body: JSON.stringify({ projectIds }),
+    });
+    return res.projectIds;
   }
 }
 
