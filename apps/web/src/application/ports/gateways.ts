@@ -1,5 +1,6 @@
 import type { AlertsReport, AlertThresholds } from '@/domain/alert';
 import type { AuditAction, AuditEntity, AuditEntry } from '@/domain/audit';
+import type { AssetMediaView } from '@/domain/asset-media';
 import type { AssetInspection360View, DefectPin } from '@/domain/inspection-360';
 import type { AssetModel3dView } from '@/domain/model-3d';
 import type { ImportReport } from '@/domain/inventory-import';
@@ -97,6 +98,12 @@ export interface AssetGateway {
   updateInspection360Pins(assetId: string, pins: DefectPin[]): Promise<AssetInspection360View>;
   getModel3d?(assetId: string): Promise<AssetModel3dView | null>;
   saveModel3d?(assetId: string, objectKey: string): Promise<AssetModel3dView>;
+  listMedia?(assetId: string): Promise<AssetMediaView[]>;
+  addMedia?(
+    assetId: string,
+    input: { objectKey: string; contentType: string; caption?: string | null },
+  ): Promise<AssetMediaView>;
+  deleteMedia?(assetId: string, mediaId: string): Promise<void>;
 }
 
 export interface NewMovementType {

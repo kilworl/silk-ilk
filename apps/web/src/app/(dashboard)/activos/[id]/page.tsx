@@ -8,8 +8,7 @@ import { canExport, canRegisterMovements } from '@/domain/catalog';
 import { AppError } from '@/domain/errors';
 import { movementCategory } from '@/domain/movement';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
-import { Asset360Inspector } from '@/presentation/components/asset-360-inspector';
-import { Asset3dViewer } from '@/presentation/components/asset-3d-viewer';
+import { AssetMediaGallery } from '@/presentation/components/asset-media-gallery';
 import { ExportLinks } from '@/presentation/components/export-links';
 import { formatDateTime } from '@/presentation/components/format';
 import { MovementChip } from '@/presentation/components/movement-chip';
@@ -25,13 +24,12 @@ export const metadata: Metadata = { title: 'Detalle de activo' };
 export default async function AssetPage({ params, searchParams }: PageProps<'/activos/[id]'>) {
   const [{ id }, { nuevo }] = await Promise.all([params, searchParams]);
   const container = await getContainer();
-  const [detail, projects, users, inspection360, model3d] = await withSessionGuard(() =>
+  const [detail, projects, users, mediaItems] = await withSessionGuard(() =>
     Promise.all([
       getAssetDetail(container, id),
       container.catalog.projects(),
       container.catalog.users(),
-      container.assets.getInspection360(id).catch(() => null),
-      container.assets.getModel3d ? container.assets.getModel3d(id).catch(() => null) : null,
+      container.assets.listMedia ? container.assets.listMedia(id).catch(() => []) : [],
     ]),
   ).catch((error) => {
     if (error instanceof AppError && (error.status === 404 || error.status === 400)) notFound();
@@ -102,19 +100,11 @@ export default async function AssetPage({ params, searchParams }: PageProps<'/ac
           </Link>
         </Card>
       </div>
-      <Asset3dViewer
+      <AssetMediaGallery
         assetId={asset.id}
         assetName={asset.name}
-        assetType={asset.type}
         canEdit={canRegisterMovements(container.session.user.role)}
-        initialModel={model3d}
-      />
-      <Asset360Inspector
-        assetId={asset.id}
-        assetName={asset.name}
-        currentUserName={container.session.user.name}
-        canEdit={canRegisterMovements(container.session.user.role)}
-        initialInspection={inspection360}
+        initialItems={mediaItems}
       />
       {canRegisterMovements(container.session.user.role) && (
         <RegisterMovementForm

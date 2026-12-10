@@ -122,4 +122,30 @@ export const assetRoutes = (useCases: UseCases) => async (app: FastifyInstance) 
     const body = z.object({ objectKey: z.string().min(3).max(240) }).parse(request.body);
     return { model: await useCases.saveModel3d.execute(request.actor, id, body) };
   });
+
+  app.get('/assets/:id/media', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    return { items: await useCases.listAssetMedia.execute(request.actor, id) };
+  });
+
+  app.post('/assets/:id/media', async (request, reply) => {
+    const { id } = IdParams.parse(request.params);
+    const body = z
+      .object({
+        objectKey: z.string().min(3).max(240),
+        contentType: z.string().min(3).max(60),
+        caption: z.string().trim().max(240).nullish(),
+      })
+      .parse(request.body);
+    const item = await useCases.addAssetMedia.execute(request.actor, id, body);
+    return reply.status(201).send({ item });
+  });
+
+  app.delete('/assets/:id/media/:mediaId', async (request, reply) => {
+    const { id, mediaId } = z
+      .object({ id: z.string().uuid(), mediaId: z.string().uuid() })
+      .parse(request.params);
+    await useCases.deleteAssetMedia.execute(request.actor, id, mediaId);
+    return reply.status(204).send();
+  });
 };

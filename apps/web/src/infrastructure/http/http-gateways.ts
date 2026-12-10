@@ -20,6 +20,7 @@ import type {
 } from '@/application/ports/gateways';
 import type { AlertsReport, AlertThresholds } from '@/domain/alert';
 import type { AuditEntry } from '@/domain/audit';
+import type { AssetMediaView } from '@/domain/asset-media';
 import type { AssetInspection360View, DefectPin } from '@/domain/inspection-360';
 import type { AssetModel3dView } from '@/domain/model-3d';
 import { XLSX_MIME, type ImportReport } from '@/domain/inventory-import';
@@ -171,6 +172,31 @@ export class HttpAssetGateway implements AssetGateway {
       { method: 'PUT', body: JSON.stringify({ objectKey }) },
     );
     return model;
+  }
+
+  async listMedia(assetId: string) {
+    const { items } = await this.api.request<{ items: AssetMediaView[] }>(
+      `/assets/${encodeURIComponent(assetId)}/media`,
+    );
+    return items;
+  }
+
+  async addMedia(
+    assetId: string,
+    input: { objectKey: string; contentType: string; caption?: string | null },
+  ) {
+    const { item } = await this.api.request<{ item: AssetMediaView }>(
+      `/assets/${encodeURIComponent(assetId)}/media`,
+      { method: 'POST', body: JSON.stringify(input) },
+    );
+    return item;
+  }
+
+  async deleteMedia(assetId: string, mediaId: string) {
+    await this.api.request<void>(
+      `/assets/${encodeURIComponent(assetId)}/media/${encodeURIComponent(mediaId)}`,
+      { method: 'DELETE' },
+    );
   }
 }
 

@@ -1,4 +1,9 @@
 import {
+  assertVideoSize,
+  buildVideoKey,
+  isVideoContentType,
+} from '../../domain/asset/media.js';
+import {
   assertModel3dSize,
   buildModel3dKey,
   isModel3dContentType,
@@ -24,6 +29,15 @@ export class PresignUploadUseCase {
     input: { contentType: string; byteSize: number },
   ): Promise<PresignedUpload> {
     authorize(actor, 'movement:create');
+    if (isVideoContentType(input.contentType)) {
+      assertVideoSize(input.byteSize);
+      const key = buildVideoKey(actor.id, this.ids.next(), input.contentType);
+      return this.storage.presignUpload({
+        key,
+        contentType: input.contentType,
+        byteSize: input.byteSize,
+      });
+    }
     if (isModel3dContentType(input.contentType)) {
       assertModel3dSize(input.byteSize);
       const key = buildModel3dKey(actor.id, this.ids.next());
@@ -34,7 +48,7 @@ export class PresignUploadUseCase {
       });
     }
     if (!isPhotoContentType(input.contentType)) {
-      throw new ValidationError('Solo se aceptan fotos JPEG, PNG, WebP o modelos 3D GLB.');
+      throw new ValidationError('Solo se aceptan fotos (JPEG, PNG, WebP) o videos (MP4, MOV, WebM).');
     }
     assertPhotoSize(input.byteSize);
     const key = buildObjectKey(actor.id, this.ids.next(), input.contentType as PhotoContentType);

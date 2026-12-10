@@ -1,8 +1,9 @@
 import type { SheetRow } from '../../domain/asset/inventory-import.js';
+import type { VideoContentType } from '../../domain/asset/media.js';
 import type { Model3dContentType } from '../../domain/asset/model-3d.js';
 import type { PhotoContentType } from '../../domain/movement/photo.js';
 export type { PhotoContentType } from '../../domain/movement/photo.js';
-export type UploadContentType = PhotoContentType | Model3dContentType;
+export type UploadContentType = PhotoContentType | VideoContentType | Model3dContentType;
 import type { Role } from '../../domain/user/user.js';
 
 export interface Clock {

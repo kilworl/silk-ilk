@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>SILK usa la cámara para escanear las etiquetas QR de herramientas y andamios.</string>
+	<string>SILK usa la cámara para escanear códigos QR y tomar fotos o videos de los activos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>SILK usa el micrófono cuando grabas videos de evidencia de herramientas y andamios.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>SILK adjunta fotos como evidencia de los movimientos de activos.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

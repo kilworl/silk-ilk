@@ -1,9 +1,11 @@
 import type { AlertThresholds } from './domain/alert/alert.js';
 import type { AssetInspection360 } from './domain/asset/inspection-360.js';
+import type { AssetMedia } from './domain/asset/media.js';
 import type { AssetModel3d } from './domain/asset/model-3d.js';
 import { toPublicUser } from './domain/user/user.js';
 import type {
   AlertSettingsRepository,
+  AssetMediaRepository,
   AssetRepository,
   AuditLogRepository,
   Inspection360Repository,
@@ -46,6 +48,11 @@ import {
   SaveInspection360UseCase,
   UpdateInspection360PinsUseCase,
 } from './application/use-cases/inspection-360.js';
+import {
+  AddAssetMediaUseCase,
+  DeleteAssetMediaUseCase,
+  ListAssetMediaUseCase,
+} from './application/use-cases/asset-media.js';
 import { GetModel3dUseCase, SaveModel3dUseCase } from './application/use-cases/model-3d.js';
 import {
   GetImportTemplateUseCase,
@@ -89,6 +96,7 @@ export interface Dependencies {
   userProjects?: UserProjectsRepository;
   inspections360?: Inspection360Repository;
   models3d?: Model3dRepository;
+  assetMedia?: AssetMediaRepository;
   storage: ObjectStorage;
   images: ImageProcessor;
   renderer: ReportRenderer;
@@ -129,6 +137,21 @@ export const createUseCases = (d: Dependencies) => {
       memModels3d.set(record.assetId, record);
     },
   };
+  const memMedia = new Map<string, AssetMedia[]>();
+  const assetMedia: AssetMediaRepository = d.assetMedia ?? {
+    listByAssetId: async (assetId) => memMedia.get(assetId) ?? [],
+    add: async (item) => {
+      const current = memMedia.get(item.assetId) ?? [];
+      memMedia.set(item.assetId, [item, ...current]);
+    },
+    remove: async (assetId, mediaId) => {
+      const current = memMedia.get(assetId) ?? [];
+      memMedia.set(
+        assetId,
+        current.filter((m) => m.id !== mediaId),
+      );
+    },
+  };
   const movementTypes = new MovementTypeCatalog(d.movementTypes);
   const registerMovement = new RegisterMovementUseCase(
     d.assets,
@@ -167,6 +190,16 @@ export const createUseCases = (d: Dependencies) => {
     updateInspection360Pins: new UpdateInspection360PinsUseCase(inspections360, d.storage, d.clock),
     getModel3d: new GetModel3dUseCase(models3d, d.storage),
     saveModel3d: new SaveModel3dUseCase(d.assets, d.users, models3d, d.storage, d.clock),
+    listAssetMedia: new ListAssetMediaUseCase(assetMedia, d.storage),
+    addAssetMedia: new AddAssetMediaUseCase(
+      d.assets,
+      d.users,
+      assetMedia,
+      d.storage,
+      d.ids,
+      d.clock,
+    ),
+    deleteAssetMedia: new DeleteAssetMediaUseCase(assetMedia),
     listMovementTypes: new ListMovementTypesUseCase(movementTypes),
     createMovementType: new CreateMovementTypeUseCase(d.movementTypes, d.ids, audit),
     updateMovementType: new UpdateMovementTypeUseCase(d.movementTypes, audit),

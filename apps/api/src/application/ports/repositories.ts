@@ -1,6 +1,7 @@
 import type { AlertThresholds } from '../../domain/alert/alert.js';
 import type { Asset, AssetStatus, AssetType } from '../../domain/asset/asset.js';
 import type { AssetInspection360 } from '../../domain/asset/inspection-360.js';
+import type { AssetMedia } from '../../domain/asset/media.js';
 import type { AssetModel3d } from '../../domain/asset/model-3d.js';
 import type { AuditAction, AuditEntityType, AuditEntry } from '../../domain/audit/audit-entry.js';
 import type { Movement } from '../../domain/movement/movement.js';
@@ -138,6 +139,12 @@ export interface Inspection360Repository {
 export interface Model3dRepository {
   findByAssetId(assetId: string): Promise<AssetModel3d | null>;
   save(model: AssetModel3d): Promise<void>;
+}
+
+export interface AssetMediaRepository {
+  listByAssetId(assetId: string): Promise<AssetMedia[]>;
+  add(item: AssetMedia): Promise<void>;
+  remove(assetId: string, mediaId: string): Promise<void>;
 }
 
 /** Relación usuario (cliente) ↔ proyectos visibles. */

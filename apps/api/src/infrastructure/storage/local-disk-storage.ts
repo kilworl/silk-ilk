@@ -95,6 +95,9 @@ export class LocalDiskStorage implements ObjectStorage {
 }
 
 export const contentTypeOf = (key: string): string => {
+  if (key.endsWith('.mp4')) return 'video/mp4';
+  if (key.endsWith('.mov')) return 'video/quicktime';
+  if (key.endsWith('.webm')) return 'video/webm';
   if (key.endsWith('.glb')) return 'model/gltf-binary';
   if (key.endsWith('.png')) return 'image/png';
   if (key.endsWith('.webp')) return 'image/webp';

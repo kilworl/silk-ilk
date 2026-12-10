@@ -28,6 +28,14 @@ class ApiClient {
   Future<Map<String, dynamic>> put(String path, Object body) =>
       _send(() => _dio.put<Map<String, dynamic>>(path, data: body));
 
+  Future<void> delete(String path) async {
+    try {
+      await _dio.delete<void>(path);
+    } on DioException catch (e) {
+      throw mapDioError(e);
+    }
+  }
+
   Future<Map<String, dynamic>> _send(Future<Response<Map<String, dynamic>>> Function() request) async {
     try {
       final response = await request();
