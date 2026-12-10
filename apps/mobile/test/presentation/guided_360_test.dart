@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:silk_mobile/core/error/failure.dart';
 import 'package:silk_mobile/core/storage/key_value_store.dart';
+import 'package:silk_mobile/core/theme/app_theme.dart';
 import 'package:silk_mobile/features/assets/domain/repositories/inspection_360_repository.dart';
 import 'package:silk_mobile/features/assets/domain/repositories/photo_capture.dart';
 import 'package:silk_mobile/features/assets/presentation/controllers/guided_360_controller.dart';
@@ -143,6 +144,7 @@ void main() {
           guided360StoreProvider.overrideWithValue(store),
         ],
         child: MaterialApp(
+          theme: AppTheme.light(),
           home: Scaffold(
             body: SingleChildScrollView(
               child: Guided360Body(assetId: 'a1', assetName: 'Taladro', onSaved: () {}, onClose: onClose),
@@ -186,6 +188,39 @@ void main() {
 
       expect(find.byKey(const Key('guided360-error')), findsOneWidget);
       expect(find.textContaining('Reintentar guardado'), findsOneWidget);
+    });
+
+    testWidgets('showGuided360Sheet abre el modal nativo con AppTheme.light sin fallos de layout', (tester) async {
+      final photo = newPhoto();
+      when(() => capture.takePhoto()).thenAnswer((_) async => photo);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            photoCaptureProvider.overrideWithValue(capture),
+            inspection360RepositoryProvider.overrideWithValue(inspection),
+            guided360StoreProvider.overrideWithValue(store),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => ElevatedButton(
+                  onPressed: () => showGuided360Sheet(ctx, assetId: 'a1', assetName: 'Taladro'),
+                  child: const Text('Abrir 360'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir 360'));
+      await tester.pumpAndSettle();
+      expect(find.text('Captura 360° guiada'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('guided360-shot')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('guided360-undo')), findsOneWidget);
     });
   });
 }

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wolt_modal_sheet/wolt_modal_sheet.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/silk_card.dart';
@@ -119,41 +118,40 @@ class InventoryPage extends ConsumerWidget {
   void _status(WidgetRef ref, AssetStatus? s) => ref.read(inventoryFilterProvider.notifier).setStatus(s);
 
   void _showFilterSheet(BuildContext context, WidgetRef ref, AssetStatus? current) {
-    WoltModalSheet.show<void>(
+    showModalBottomSheet<void>(
       context: context,
-      pageListBuilder: (sheetContext) => [
-        WoltModalSheetPage(
-          hasTopBarLayer: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('Filtrar por estado', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
-                _SheetOption(
-                  label: 'Todos los estados',
-                  selected: current == null,
-                  onTap: () {
-                    _status(ref, null);
-                    Navigator.of(sheetContext).pop();
-                  },
-                ),
-                for (final s in AssetStatus.values.where((s) => s != AssetStatus.baja))
-                  _SheetOption(
-                    label: s.label,
-                    selected: current == s,
-                    onTap: () {
-                      _status(ref, s);
-                      Navigator.of(sheetContext).pop();
-                    },
-                  ),
-              ],
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Filtrar por estado', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            _SheetOption(
+              label: 'Todos los estados',
+              selected: current == null,
+              onTap: () {
+                _status(ref, null);
+                Navigator.of(sheetContext).pop();
+              },
             ),
-          ),
+            for (final s in AssetStatus.values.where((s) => s != AssetStatus.baja))
+              _SheetOption(
+                label: s.label,
+                selected: current == s,
+                onTap: () {
+                  _status(ref, s);
+                  Navigator.of(sheetContext).pop();
+                },
+              ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

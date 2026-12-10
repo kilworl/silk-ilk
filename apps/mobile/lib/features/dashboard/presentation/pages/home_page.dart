@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
-import 'package:wolt_modal_sheet/wolt_modal_sheet.dart';
 
 import '../../../../core/di/core_providers.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -131,13 +130,14 @@ class HomePage extends ConsumerWidget {
     required bool online,
     required int pendingSync,
   }) {
-    WoltModalSheet.show<void>(
+    showModalBottomSheet<void>(
       context: context,
-      pageListBuilder: (sheetContext) => [
-        WoltModalSheetPage(
-          hasTopBarLayer: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -204,9 +204,7 @@ class HomePage extends ConsumerWidget {
                 ),
               ],
             ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

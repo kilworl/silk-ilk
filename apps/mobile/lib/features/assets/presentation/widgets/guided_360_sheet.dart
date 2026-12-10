@@ -4,7 +4,6 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:wolt_modal_sheet/wolt_modal_sheet.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../controllers/guided_360_controller.dart';
@@ -22,27 +21,32 @@ const _kAngleLabels = [
 
 /// Abre el asistente guiado de captura 360° para que el operario tome de 4 a 8 fotos en círculo.
 void showGuided360Sheet(BuildContext context, {required String assetId, required String assetName}) {
-  final messenger = ScaffoldMessenger.of(context);
-  WoltModalSheet.show<void>(
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  showModalBottomSheet<void>(
     context: context,
-    pageListBuilder: (sheetContext) => [
-      WoltModalSheetPage(
-        hasTopBarLayer: false,
-        child: Guided360Body(
-          assetId: assetId,
-          assetName: assetName,
-          onSaved: () {
-            Navigator.of(sheetContext).pop();
-            messenger.showSnackBar(
-              const SnackBar(
-                content: Text('Inspección 360° guardada. Ya puedes verla y marcar defectos en la web.'),
-              ),
-            );
-          },
-          onClose: () => Navigator.of(sheetContext).pop(),
-        ),
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (sheetContext) => SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+      child: Guided360Body(
+        assetId: assetId,
+        assetName: assetName,
+        onSaved: () {
+          if (Navigator.of(sheetContext).canPop()) Navigator.of(sheetContext).pop();
+          messenger?.showSnackBar(
+            const SnackBar(
+              content: Text('Inspección 360° guardada. Ya puedes verla y marcar defectos en la web.'),
+            ),
+          );
+        },
+        onClose: () {
+          if (Navigator.of(sheetContext).canPop()) Navigator.of(sheetContext).pop();
+        },
       ),
-    ],
+    ),
   );
 }
 
@@ -204,6 +208,10 @@ class Guided360Body extends ConsumerWidget {
               if (shots.isNotEmpty && !state.busy)
                 OutlinedButton(
                   key: const Key('guided360-undo'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(56, 56),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
                   onPressed: controller.undoLast,
                   child: const Icon(LucideIcons.undo2, size: 18),
                 ),
