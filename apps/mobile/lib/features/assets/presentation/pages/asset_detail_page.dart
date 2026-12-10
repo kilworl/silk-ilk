@@ -16,9 +16,9 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/silk_tokens.dart';
 import '../../../../core/widgets/silk_card.dart';
 import '../../domain/entities/asset_qr.dart';
-import '../widgets/guided_360_sheet.dart';
 import '../widgets/movement_chip.dart';
 import '../widgets/status_chip.dart';
+import 'guided_360_camera_page.dart';
 
 /// Paso 2: ficha del activo con los movimientos permitidos según su estado.
 class AssetDetailPage extends ConsumerWidget {
@@ -119,7 +119,22 @@ class _AssetDetail extends ConsumerWidget {
           if (canMove) ...[
             const SizedBox(height: 16),
             SilkCard(
-              onTap: () => showGuided360Sheet(context, assetId: asset.id, assetName: asset.name),
+              onTap: () async {
+                final messenger = ScaffoldMessenger.maybeOf(context);
+                final saved = await Navigator.of(context, rootNavigator: true).push<bool>(
+                  MaterialPageRoute(
+                    fullscreenDialog: true,
+                    builder: (_) => Guided360CameraPage(assetId: asset.id, assetName: asset.name),
+                  ),
+                );
+                if (saved == true) {
+                  messenger?.showSnackBar(
+                    const SnackBar(
+                      content: Text('Inspección 360° guardada. Ya puedes verla y marcar defectos en la web.'),
+                    ),
+                  );
+                }
+              },
               child: Row(
                 children: [
                   Container(

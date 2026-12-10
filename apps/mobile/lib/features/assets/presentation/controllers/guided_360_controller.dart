@@ -123,6 +123,12 @@ class Guided360Controller extends Notifier<Guided360State> {
     }
   }
 
+  Future<void> addPhotoPath(String path) async {
+    if (state.busy || state.shots.length >= guided360TargetShots + 4) return;
+    state = state.copyWith(shots: [...state.shots, path], phase: Guided360Phase.idle, clearError: true);
+    await _persistDraft();
+  }
+
   Future<void> undoLast() async {
     if (state.busy || state.shots.isEmpty) return;
     state = state.copyWith(shots: state.shots.sublist(0, state.shots.length - 1), clearError: true);
