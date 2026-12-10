@@ -1,4 +1,9 @@
 import {
+  assertModel3dSize,
+  buildModel3dKey,
+  isModel3dContentType,
+} from '../../domain/asset/model-3d.js';
+import {
   assertPhotoSize,
   buildObjectKey,
   isPhotoContentType,
@@ -19,8 +24,17 @@ export class PresignUploadUseCase {
     input: { contentType: string; byteSize: number },
   ): Promise<PresignedUpload> {
     authorize(actor, 'movement:create');
+    if (isModel3dContentType(input.contentType)) {
+      assertModel3dSize(input.byteSize);
+      const key = buildModel3dKey(actor.id, this.ids.next());
+      return this.storage.presignUpload({
+        key,
+        contentType: input.contentType,
+        byteSize: input.byteSize,
+      });
+    }
     if (!isPhotoContentType(input.contentType)) {
-      throw new ValidationError('Solo se aceptan fotos JPEG, PNG o WebP.');
+      throw new ValidationError('Solo se aceptan fotos JPEG, PNG, WebP o modelos 3D GLB.');
     }
     assertPhotoSize(input.byteSize);
     const key = buildObjectKey(actor.id, this.ids.next(), input.contentType as PhotoContentType);

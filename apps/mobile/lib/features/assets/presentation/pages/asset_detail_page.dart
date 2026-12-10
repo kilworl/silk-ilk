@@ -10,6 +10,7 @@ import '../../domain/entities/asset.dart';
 import '../../domain/entities/movement_type.dart';
 import '../controllers/asset_providers.dart';
 import '../controllers/guided_360_controller.dart';
+import '../controllers/model_3d_provider.dart';
 
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -19,6 +20,7 @@ import '../../../../core/widgets/silk_card.dart';
 import '../../domain/entities/asset_qr.dart';
 import '../widgets/movement_chip.dart';
 import '../widgets/status_chip.dart';
+import 'asset_3d_viewer_page.dart';
 import 'guided_360_camera_page.dart';
 import 'inspection_360_viewer_page.dart';
 
@@ -54,6 +56,7 @@ class _AssetDetail extends ConsumerWidget {
     final catalog = ref.watch(catalogProvider).value;
     final role = ref.watch(authControllerProvider).value?.user.role;
     final history = ref.watch(assetHistoryProvider(asset.id));
+    final model3d = ref.watch(assetModel3dProvider(asset.id)).value;
     final inspection360 = ref.watch(assetInspection360Provider(asset.id)).value;
     final draftShots = ref.watch(guided360Provider(asset.id)).shots;
     final hasModel360 = (inspection360 != null && inspection360.frames.isNotEmpty) || draftShots.length >= guided360MinShots;
@@ -64,6 +67,7 @@ class _AssetDetail extends ConsumerWidget {
       onRefresh: () async {
         ref.invalidate(assetProvider(asset.id));
         ref.invalidate(assetHistoryProvider(asset.id));
+        ref.invalidate(assetModel3dProvider(asset.id));
         ref.invalidate(assetInspection360Provider(asset.id));
       },
       child: ListView(
@@ -119,6 +123,50 @@ class _AssetDetail extends ConsumerWidget {
                 _Fact('Responsable', catalog?.person(asset.currentResponsibleId)?.name ?? '—'),
                 _Fact('Ubicación', asset.location ?? '—'),
                 _Fact('Último movimiento', formatDateTime(asset.lastMovementAt)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          SilkCard(
+            onTap: () => Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Asset3dViewerPage(
+                  assetName: asset.name,
+                  assetType: asset.type,
+                  remoteUrl: model3d?.url,
+                  uploadedByName: model3d?.uploadedByName,
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0EA5E9).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(LucideIcons.box, color: Color(0xFF0284C7)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Ver modelo 3D y AR',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        model3d != null
+                            ? 'Modelo 3D propio (.glb) · Ábrelo en 3D o proyéctalo con la cámara AR'
+                            : 'Modelo 3D fotorrealista · Gíralo o proyéctalo en tu espacio con cámara AR',
+                        style: const TextStyle(fontSize: 12, color: SilkColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(LucideIcons.chevronRight, color: SilkColors.muted, size: 18),
               ],
             ),
           ),

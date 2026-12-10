@@ -7,6 +7,7 @@ import { ExcelJsSpreadsheetGateway } from './infrastructure/reports/exceljs-spre
 import { DrizzleAlertSettingsRepository } from './infrastructure/repositories/drizzle-alert-settings-repository.js';
 import { DrizzleAssetRepository } from './infrastructure/repositories/drizzle-asset-repository.js';
 import { DrizzleInspection360Repository } from './infrastructure/repositories/drizzle-inspection-360-repository.js';
+import { DrizzleModel3dRepository } from './infrastructure/repositories/drizzle-model-3d-repository.js';
 import { DrizzleAuditLogRepository } from './infrastructure/repositories/drizzle-audit-log-repository.js';
 import { DrizzleMovementRepository } from './infrastructure/repositories/drizzle-movement-repository.js';
 import { DrizzleMovementTypeRepository } from './infrastructure/repositories/drizzle-movement-type-repository.js';
@@ -48,6 +49,7 @@ export const bootstrap = async (
         },
         alertSettings: new DrizzleAlertSettingsRepository(db),
         inspections360: new DrizzleInspection360Repository(db),
+        models3d: new DrizzleModel3dRepository(db),
         userProjects: new DrizzleUserProjectsRepository(db),
         storage,
         images: new SharpImageProcessor(),

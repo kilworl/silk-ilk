@@ -1,6 +1,8 @@
 import type { SheetRow } from '../../domain/asset/inventory-import.js';
+import type { Model3dContentType } from '../../domain/asset/model-3d.js';
 import type { PhotoContentType } from '../../domain/movement/photo.js';
 export type { PhotoContentType } from '../../domain/movement/photo.js';
+export type UploadContentType = PhotoContentType | Model3dContentType;
 import type { Role } from '../../domain/user/user.js';
 
 export interface Clock {
@@ -44,7 +46,7 @@ export interface PresignedUpload {
 export interface ObjectStorage {
   presignUpload(input: {
     key: string;
-    contentType: PhotoContentType;
+    contentType: UploadContentType;
     byteSize: number;
   }): Promise<PresignedUpload>;
   exists(key: string): Promise<boolean>;

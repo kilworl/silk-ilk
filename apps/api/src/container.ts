@@ -1,11 +1,13 @@
 import type { AlertThresholds } from './domain/alert/alert.js';
 import type { AssetInspection360 } from './domain/asset/inspection-360.js';
+import type { AssetModel3d } from './domain/asset/model-3d.js';
 import { toPublicUser } from './domain/user/user.js';
 import type {
   AlertSettingsRepository,
   AssetRepository,
   AuditLogRepository,
   Inspection360Repository,
+  Model3dRepository,
   MovementRepository,
   MovementTypeRepository,
   ProjectRepository,
@@ -44,6 +46,7 @@ import {
   SaveInspection360UseCase,
   UpdateInspection360PinsUseCase,
 } from './application/use-cases/inspection-360.js';
+import { GetModel3dUseCase, SaveModel3dUseCase } from './application/use-cases/model-3d.js';
 import {
   GetImportTemplateUseCase,
   ImportInventoryUseCase,
@@ -85,6 +88,7 @@ export interface Dependencies {
   alertSettings?: AlertSettingsRepository;
   userProjects?: UserProjectsRepository;
   inspections360?: Inspection360Repository;
+  models3d?: Model3dRepository;
   storage: ObjectStorage;
   images: ImageProcessor;
   renderer: ReportRenderer;
@@ -116,6 +120,13 @@ export const createUseCases = (d: Dependencies) => {
     findByAssetId: async (assetId) => memInspections.get(assetId) ?? null,
     save: async (record) => {
       memInspections.set(record.assetId, record);
+    },
+  };
+  const memModels3d = new Map<string, AssetModel3d>();
+  const models3d: Model3dRepository = d.models3d ?? {
+    findByAssetId: async (assetId) => memModels3d.get(assetId) ?? null,
+    save: async (record) => {
+      memModels3d.set(record.assetId, record);
     },
   };
   const movementTypes = new MovementTypeCatalog(d.movementTypes);
@@ -154,6 +165,8 @@ export const createUseCases = (d: Dependencies) => {
       d.clock,
     ),
     updateInspection360Pins: new UpdateInspection360PinsUseCase(inspections360, d.storage, d.clock),
+    getModel3d: new GetModel3dUseCase(models3d, d.storage),
+    saveModel3d: new SaveModel3dUseCase(d.assets, d.users, models3d, d.storage, d.clock),
     listMovementTypes: new ListMovementTypesUseCase(movementTypes),
     createMovementType: new CreateMovementTypeUseCase(d.movementTypes, d.ids, audit),
     updateMovementType: new UpdateMovementTypeUseCase(d.movementTypes, audit),

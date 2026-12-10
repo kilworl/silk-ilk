@@ -21,6 +21,7 @@ import type {
 import type { AlertsReport, AlertThresholds } from '@/domain/alert';
 import type { AuditEntry } from '@/domain/audit';
 import type { AssetInspection360View, DefectPin } from '@/domain/inspection-360';
+import type { AssetModel3dView } from '@/domain/model-3d';
 import { XLSX_MIME, type ImportReport } from '@/domain/inventory-import';
 import type { Asset } from '@/domain/asset';
 import type { Project, Session, User } from '@/domain/catalog';
@@ -155,6 +156,21 @@ export class HttpAssetGateway implements AssetGateway {
       { method: 'PATCH', body: JSON.stringify({ pins }) },
     );
     return inspection;
+  }
+
+  async getModel3d(assetId: string) {
+    const { model } = await this.api.request<{ model: AssetModel3dView | null }>(
+      `/assets/${encodeURIComponent(assetId)}/model-3d`,
+    );
+    return model;
+  }
+
+  async saveModel3d(assetId: string, objectKey: string) {
+    const { model } = await this.api.request<{ model: AssetModel3dView }>(
+      `/assets/${encodeURIComponent(assetId)}/model-3d`,
+      { method: 'PUT', body: JSON.stringify({ objectKey }) },
+    );
+    return model;
   }
 }
 

@@ -8,6 +8,13 @@
 	<string>SILK adjunta fotos como evidencia de los movimientos de activos.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>SILK registra la ubicación GPS de cada movimiento de activos en obra.</string>
+	<key>io.flutter.embedded_views_preview</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

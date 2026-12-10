@@ -1,8 +1,11 @@
 import type { S3Client } from '@aws-sdk/client-s3';
 import { GetObjectCommand, HeadObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { ObjectStorage, PresignedUpload } from '../../application/ports/services.js';
-import type { PhotoContentType } from '../../domain/movement/photo.js';
+import type {
+  ObjectStorage,
+  PresignedUpload,
+  UploadContentType,
+} from '../../application/ports/services.js';
 
 export interface S3StorageOptions {
   client: S3Client;
@@ -21,7 +24,7 @@ export class S3ObjectStorage implements ObjectStorage {
 
   async presignUpload(input: {
     key: string;
-    contentType: PhotoContentType;
+    contentType: UploadContentType;
     byteSize: number;
   }): Promise<PresignedUpload> {
     const command = new PutObjectCommand({

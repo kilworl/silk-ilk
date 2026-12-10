@@ -25,6 +25,7 @@ dependencies:
   lucide_icons_flutter: ^3.1.9
   material_ui: ^1.1.0
   mobile_scanner: ^7.5.0
+  model_viewer_plus: ^1.9.3
   path_provider: ^2.1.6
   qr_flutter: ^4.1.0
   sensors_plus: ^6.1.1
@@ -40,3 +41,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/models/

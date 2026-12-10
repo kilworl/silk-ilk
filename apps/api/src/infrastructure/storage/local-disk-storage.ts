@@ -1,7 +1,10 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ObjectStorage, PresignedUpload } from '../../application/ports/services.js';
-import type { PhotoContentType } from '../../domain/movement/photo.js';
+import type {
+  ObjectStorage,
+  PresignedUpload,
+  UploadContentType,
+} from '../../application/ports/services.js';
 import { buildSignaturePayload, signPayload } from './signed-url.js';
 
 const DEFAULT_TTL = 15 * 60;
@@ -21,7 +24,7 @@ export class LocalDiskStorage implements ObjectStorage {
 
   async presignUpload(input: {
     key: string;
-    contentType: PhotoContentType;
+    contentType: UploadContentType;
     byteSize: number;
   }): Promise<PresignedUpload> {
     const expiresAt = new Date(Date.now() + DEFAULT_TTL * 1000);
@@ -92,6 +95,7 @@ export class LocalDiskStorage implements ObjectStorage {
 }
 
 export const contentTypeOf = (key: string): string => {
+  if (key.endsWith('.glb')) return 'model/gltf-binary';
   if (key.endsWith('.png')) return 'image/png';
   if (key.endsWith('.webp')) return 'image/webp';
   return 'image/jpeg';

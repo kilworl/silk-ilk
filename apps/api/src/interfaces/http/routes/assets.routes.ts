@@ -111,4 +111,15 @@ export const assetRoutes = (useCases: UseCases) => async (app: FastifyInstance) 
     const { pins } = z.object({ pins: z.array(DefectPinSchema).max(100) }).parse(request.body);
     return { inspection: await useCases.updateInspection360Pins.execute(request.actor, id, pins) };
   });
+
+  app.get('/assets/:id/model-3d', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    return { model: await useCases.getModel3d.execute(request.actor, id) };
+  });
+
+  app.put('/assets/:id/model-3d', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const body = z.object({ objectKey: z.string().min(3).max(240) }).parse(request.body);
+    return { model: await useCases.saveModel3d.execute(request.actor, id, body) };
+  });
 };
