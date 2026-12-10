@@ -34,4 +34,42 @@ class Inspection360RepositoryImpl implements Inspection360Repository {
     onProgress?.call(photoPaths.length, photoPaths.length);
     await _api.put('/assets/$assetId/inspection-360', {'frames': frames, 'pins': <dynamic>[]});
   }
+
+  @override
+  Future<Inspection360Data?> getByAssetId(String assetId) async {
+    try {
+      final res = await _api.get('/assets/$assetId/inspection-360');
+      final raw = res['inspection'];
+      if (raw is! Map<String, dynamic>) return null;
+      final framesRaw = (raw['frames'] as List? ?? const []).cast<Map<String, dynamic>>();
+      if (framesRaw.isEmpty) return null;
+      final pinsRaw = (raw['pins'] as List? ?? const []).cast<Map<String, dynamic>>();
+      return Inspection360Data(
+        assetId: raw['assetId'] as String? ?? assetId,
+        capturedByName: raw['capturedByName'] as String? ?? '',
+        frames: [
+          for (final f in framesRaw)
+            Inspection360FrameData(
+              url: f['url'] as String? ?? '',
+              angleDeg: (f['angleDeg'] as num?)?.round() ?? 0,
+            ),
+        ],
+        pins: [
+          for (final p in pinsRaw)
+            Inspection360PinData(
+              id: p['id'] as String? ?? '',
+              frameIndex: (p['frameIndex'] as num?)?.toInt() ?? 0,
+              x: (p['x'] as num?)?.toDouble() ?? 0.5,
+              y: (p['y'] as num?)?.toDouble() ?? 0.5,
+              severity: p['severity'] as String? ?? 'medio',
+              note: p['note'] as String? ?? '',
+            ),
+        ],
+      );
+    } on Failure {
+      return null;
+    } on Object {
+      return null;
+    }
+  }
 }

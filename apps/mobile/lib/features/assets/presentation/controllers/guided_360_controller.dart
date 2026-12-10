@@ -182,3 +182,8 @@ class Guided360Controller extends Notifier<Guided360State> {
 final guided360Provider = NotifierProvider.family<Guided360Controller, Guided360State, String>(
   Guided360Controller.new,
 );
+
+/// Consulta la inspección 360° guardada en el servidor para mostrar el visor interactivo.
+final assetInspection360Provider = FutureProvider.family<Inspection360Data?, String>(
+  (ref, assetId) => ref.watch(inspection360RepositoryProvider).getByAssetId(assetId),
+);
