@@ -36,8 +36,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (_, _) => const LoginPage()),
       // Pestañas con barra inferior.
       ShellRoute(
-        builder: (_, state, child) =>
-            AppShell(location: state.matchedLocation, child: child),
+        builder: (_, state, child) => AppShell(location: state.matchedLocation, child: child),
         routes: [
           GoRoute(path: '/', builder: (_, _) => const HomePage()),
           GoRoute(path: '/assets', builder: (_, _) => const InventoryPage()),
@@ -47,14 +46,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // Pantallas a pantalla completa.
       GoRoute(path: '/scan', builder: (_, _) => const ScannerPage()),
-      GoRoute(
-        path: '/tracking',
-        builder: (_, _) => const LiveDispatchTrackingPage(),
-      ),
+      GoRoute(path: '/tracking', builder: (_, _) => const LiveDispatchTrackingPage()),
       GoRoute(
         path: '/assets/:id',
-        builder: (_, state) =>
-            AssetDetailPage(assetId: state.pathParameters['id']!),
+        builder: (_, state) => AssetDetailPage(assetId: state.pathParameters['id']!),
         routes: [
           GoRoute(
             path: 'move/:type',

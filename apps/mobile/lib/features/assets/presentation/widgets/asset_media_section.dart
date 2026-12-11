@@ -13,12 +13,7 @@ import '../pages/asset_media_viewer_page.dart';
 
 /// Sección de fotos y videos reales del activo (igual a SILK Web).
 class AssetMediaSection extends ConsumerStatefulWidget {
-  const AssetMediaSection({
-    required this.assetId,
-    required this.assetName,
-    required this.canEdit,
-    super.key,
-  });
+  const AssetMediaSection({required this.assetId, required this.assetName, required this.canEdit, super.key});
 
   final String assetId;
   final String assetName;
@@ -44,24 +39,14 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
     return 'image/jpeg';
   }
 
-  Future<void> _pickAndUpload({
-    required bool isVideo,
-    required ImageSource source,
-  }) async {
+  Future<void> _pickAndUpload({required bool isVideo, required ImageSource source}) async {
     if (_uploading) return;
     XFile? picked;
     try {
       if (isVideo) {
-        picked = await _picker.pickVideo(
-          source: source,
-          maxDuration: const Duration(seconds: 60),
-        );
+        picked = await _picker.pickVideo(source: source, maxDuration: const Duration(seconds: 60));
       } else {
-        picked = await _picker.pickImage(
-          source: source,
-          imageQuality: 85,
-          maxWidth: 1920,
-        );
+        picked = await _picker.pickImage(source: source, imageQuality: 85, maxWidth: 1920);
       }
     } on Object {
       _showMessage('No se pudo abrir la cámara o galería.');
@@ -78,11 +63,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
           .read(assetMediaRepositoryProvider)
           .uploadAndAttach(widget.assetId, file, contentType: contentType);
       ref.invalidate(assetMediaProvider(widget.assetId));
-      _showMessage(
-        isVideo
-            ? 'Video subido y visible en web y app.'
-            : 'Foto subida y visible en web y app.',
-      );
+      _showMessage(isVideo ? 'Video subido y visible en web y app.' : 'Foto subida y visible en web y app.');
     } on Failure catch (e) {
       _showMessage(e.message);
     } on Object {
@@ -96,9 +77,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (sheetCtx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -118,13 +97,8 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                 ),
               ),
               Text(
-                isVideo
-                    ? 'Agregar video del activo'
-                    : 'Agregar foto del activo',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
+                isVideo ? 'Agregar video del activo' : 'Agregar foto del activo',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 14),
               FilledButton.icon(
@@ -132,13 +106,8 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                   Navigator.of(sheetCtx).pop();
                   _pickAndUpload(isVideo: isVideo, source: ImageSource.camera);
                 },
-                icon: Icon(
-                  isVideo ? LucideIcons.video : LucideIcons.camera,
-                  size: 18,
-                ),
-                label: Text(
-                  isVideo ? 'Grabar video con cámara' : 'Tomar foto con cámara',
-                ),
+                icon: Icon(isVideo ? LucideIcons.video : LucideIcons.camera, size: 18),
+                label: Text(isVideo ? 'Grabar video con cámara' : 'Tomar foto con cámara'),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
@@ -147,11 +116,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                   _pickAndUpload(isVideo: isVideo, source: ImageSource.gallery);
                 },
                 icon: const Icon(LucideIcons.image, size: 18),
-                label: Text(
-                  isVideo
-                      ? 'Elegir video de la galería'
-                      : 'Elegir foto de la galería',
-                ),
+                label: Text(isVideo ? 'Elegir video de la galería' : 'Elegir foto de la galería'),
               ),
             ],
           ),
@@ -162,9 +127,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
 
   Future<void> _deleteItem(AssetMediaItem item) async {
     try {
-      await ref
-          .read(assetMediaRepositoryProvider)
-          .delete(widget.assetId, item.id);
+      await ref.read(assetMediaRepositoryProvider).delete(widget.assetId, item.id);
       ref.invalidate(assetMediaProvider(widget.assetId));
       _showMessage('Archivo eliminado.');
     } on Object {
@@ -174,9 +137,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -190,17 +151,10 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
           Row(
             children: [
               const Expanded(
-                child: Text(
-                  'Fotos y videos',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
+                child: Text('Fotos y videos', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
               ),
               if (_uploading)
-                const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
             ],
           ),
           const SizedBox(height: 4),
@@ -218,9 +172,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    onPressed: _uploading
-                        ? null
-                        : () => _openAddSheet(isVideo: false),
+                    onPressed: _uploading ? null : () => _openAddSheet(isVideo: false),
                     icon: const Icon(LucideIcons.camera, size: 16),
                     label: const Text('Foto'),
                   ),
@@ -232,9 +184,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                       minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    onPressed: _uploading
-                        ? null
-                        : () => _openAddSheet(isVideo: true),
+                    onPressed: _uploading ? null : () => _openAddSheet(isVideo: true),
                     icon: const Icon(LucideIcons.video, size: 16),
                     label: const Text('Video'),
                   ),
@@ -244,10 +194,8 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
           ],
           const SizedBox(height: 14),
           mediaAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: LinearProgressIndicator(),
-            ),
+            loading: () =>
+                const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
             error: (_, _) => const Text(
               'No se pudieron cargar las fotos y videos.',
               style: TextStyle(fontSize: 13, color: SilkColors.muted),
@@ -256,10 +204,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
               if (items.isEmpty) {
                 return Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 18,
-                    horizontal: 12,
-                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
                     borderRadius: BorderRadius.circular(14),
@@ -284,33 +229,25 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                 itemBuilder: (context, index) {
                   final item = items[index];
                   return GestureDetector(
-                    onTap: () =>
-                        Navigator.of(context, rootNavigator: true).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => AssetMediaViewerPage(
-                              item: item,
-                              assetName: widget.assetName,
-                            ),
-                          ),
-                        ),
+                    onTap: () => Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => AssetMediaViewerPage(item: item, assetName: widget.assetName),
+                      ),
+                    ),
                     onLongPress: widget.canEdit
                         ? () async {
                             final confirm = await showDialog<bool>(
                               context: context,
                               builder: (dCtx) => AlertDialog(
                                 title: const Text('Eliminar archivo'),
-                                content: const Text(
-                                  '¿Quieres eliminar esta foto o video?',
-                                ),
+                                content: const Text('¿Quieres eliminar esta foto o video?'),
                                 actions: [
                                   TextButton(
-                                    onPressed: () =>
-                                        Navigator.of(dCtx).pop(false),
+                                    onPressed: () => Navigator.of(dCtx).pop(false),
                                     child: const Text('Cancelar'),
                                   ),
                                   TextButton(
-                                    onPressed: () =>
-                                        Navigator.of(dCtx).pop(true),
+                                    onPressed: () => Navigator.of(dCtx).pop(true),
                                     child: const Text('Eliminar'),
                                   ),
                                 ],
@@ -328,11 +265,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                             Container(
                               color: const Color(0xFF0F172A),
                               child: const Center(
-                                child: Icon(
-                                  LucideIcons.play,
-                                  color: Colors.white,
-                                  size: 28,
-                                ),
+                                child: Icon(LucideIcons.play, color: Colors.white, size: 28),
                               ),
                             )
                           else
@@ -341,10 +274,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => Container(
                                 color: const Color(0xFFE2E8F0),
-                                child: const Icon(
-                                  LucideIcons.imageOff,
-                                  color: SilkColors.muted,
-                                ),
+                                child: const Icon(LucideIcons.imageOff, color: SilkColors.muted),
                               ),
                             ),
                           if (item.isVideo)
@@ -352,10 +282,7 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                               left: 6,
                               bottom: 6,
                               child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: Colors.black.withValues(alpha: 0.7),
                                   borderRadius: BorderRadius.circular(6),

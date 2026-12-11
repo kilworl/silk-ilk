@@ -52,9 +52,7 @@ class _AssetDetail extends ConsumerWidget {
     final catalog = ref.watch(catalogProvider).value;
     final role = ref.watch(authControllerProvider).value?.user.role;
     final history = ref.watch(assetHistoryProvider(asset.id));
-    final allowed =
-        catalog?.allowedFor(asset.status) ??
-        MovementType.allowedFor(asset.status);
+    final allowed = catalog?.allowedFor(asset.status) ?? MovementType.allowedFor(asset.status);
     final canMove = role?.canRegisterMovements ?? false;
 
     return RefreshIndicator(
@@ -79,10 +77,7 @@ class _AssetDetail extends ConsumerWidget {
                       key: const Key('asset-qr'),
                       data: assetQrPayload(asset.code),
                       padding: EdgeInsets.zero,
-                      eyeStyle: const QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: SilkColors.ink,
-                      ),
+                      eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: SilkColors.ink),
                       dataModuleStyle: const QrDataModuleStyle(
                         dataModuleShape: QrDataModuleShape.square,
                         color: SilkColors.ink,
@@ -96,9 +91,7 @@ class _AssetDetail extends ConsumerWidget {
           const SizedBox(height: 16),
           Text(
             asset.name,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
           Text(
             asset.code,
@@ -110,45 +103,25 @@ class _AssetDetail extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [StatusChip(asset.status), _Tag(asset.type.label)],
-          ),
+          Wrap(spacing: 8, runSpacing: 8, children: [StatusChip(asset.status), _Tag(asset.type.label)]),
           const SizedBox(height: 16),
           SilkCard(
             child: Column(
               children: [
                 _Fact('Modelo / serial', asset.serial ?? '—'),
                 _Fact('Marca', asset.brand ?? '—'),
-                _Fact(
-                  'Proyecto',
-                  catalog?.project(asset.currentProjectId)?.display ?? '—',
-                ),
-                _Fact(
-                  'Responsable',
-                  catalog?.person(asset.currentResponsibleId)?.name ?? '—',
-                ),
+                _Fact('Proyecto', catalog?.project(asset.currentProjectId)?.display ?? '—'),
+                _Fact('Responsable', catalog?.person(asset.currentResponsibleId)?.name ?? '—'),
                 _Fact('Ubicación', asset.location ?? '—'),
-                _Fact(
-                  'Último movimiento',
-                  formatDateTime(asset.lastMovementAt),
-                ),
+                _Fact('Último movimiento', formatDateTime(asset.lastMovementAt)),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          AssetMediaSection(
-            assetId: asset.id,
-            assetName: asset.name,
-            canEdit: canMove,
-          ),
+          AssetMediaSection(assetId: asset.id, assetName: asset.name, canEdit: canMove),
           if (canMove && allowed.isNotEmpty) ...[
             const SizedBox(height: 20),
-            const Text(
-              'Registrar movimiento',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
+            const Text('Registrar movimiento', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -159,51 +132,29 @@ class _AssetDetail extends ConsumerWidget {
                     key: Key('move-${type.apiValue}'),
                     code: type.apiValue,
                     label: type.label,
-                    onTap: () => context.push(
-                      '/assets/${asset.id}/move/${type.apiValue}',
-                    ),
+                    onTap: () => context.push('/assets/${asset.id}/move/${type.apiValue}'),
                   ),
               ],
             ),
           ],
           const SizedBox(height: 24),
-          const Text(
-            'Historial de movimientos',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
+          const Text('Historial de movimientos', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           history.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.all(16),
-              child: LinearProgressIndicator(),
-            ),
-            error: (e, _) => Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text('Historial no disponible: $e'),
-            ),
+            loading: () => const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
+            error: (e, _) =>
+                Padding(padding: const EdgeInsets.all(8), child: Text('Historial no disponible: $e')),
             data: (items) => items.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Text('Sin movimientos.'),
-                  )
+                ? const Padding(padding: EdgeInsets.all(8), child: Text('Sin movimientos.'))
                 : Column(
                     children: [
                       for (var i = 0; i < items.length; i++)
                         _TimelineItem(
                           code: items[i].type.apiValue,
-                          title:
-                              catalog
-                                  ?.movementType(items[i].type.apiValue)
-                                  .label ??
-                              items[i].type.label,
+                          title: catalog?.movementType(items[i].type.apiValue).label ?? items[i].type.label,
                           subtitle: [
                             formatDateTime(items[i].occurredAt),
-                            catalog
-                                ?.project(
-                                  items[i].toProjectId ??
-                                      items[i].fromProjectId,
-                                )
-                                ?.name,
+                            catalog?.project(items[i].toProjectId ?? items[i].fromProjectId)?.name,
                             catalog?.person(items[i].responsibleId)?.name,
                             items[i].location,
                           ].whereType<String>().join(' · '),
@@ -255,28 +206,16 @@ class _Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF1F5F9),
-      borderRadius: BorderRadius.circular(999),
-    ),
+    decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(999)),
     child: Text(
       label,
-      style: const TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        color: SilkColors.muted,
-      ),
+      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SilkColors.muted),
     ),
   );
 }
 
 class _TimelineItem extends StatelessWidget {
-  const _TimelineItem({
-    required this.code,
-    required this.title,
-    required this.subtitle,
-    required this.last,
-  });
+  const _TimelineItem({required this.code, required this.title, required this.subtitle, required this.last});
 
   final String code;
   final String title;
@@ -302,18 +241,10 @@ class _TimelineItem extends StatelessWidget {
                     color: color,
                     shape: BoxShape.circle,
                     border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: color.withValues(alpha: 0.4),
-                        blurRadius: 6,
-                      ),
-                    ],
+                    boxShadow: [BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 6)],
                   ),
                 ),
-                if (!last)
-                  Expanded(
-                    child: Container(width: 2, color: const Color(0xFFE2E8F0)),
-                  ),
+                if (!last) Expanded(child: Container(width: 2, color: const Color(0xFFE2E8F0))),
               ],
             ),
           ),
@@ -329,13 +260,7 @@ class _TimelineItem extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.w700, color: color),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: SilkColors.muted,
-                      fontSize: 13,
-                    ),
-                  ),
+                  Text(subtitle, style: const TextStyle(color: SilkColors.muted, fontSize: 13)),
                 ],
               ),
             ),
@@ -363,10 +288,7 @@ class _Fact extends StatelessWidget {
           child: Text(label, style: const TextStyle(color: SilkColors.muted)),
         ),
         Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
+          child: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
         ),
       ],
     ),

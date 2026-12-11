@@ -26,17 +26,10 @@ class LiveDispatch {
     return LiveDispatch(
       id: _asString(json['id']),
       code: _asString(json['code'] ?? json['dispatchCode']),
-      projectName: _asString(
-        json['projectName'] ?? json['project_name'] ?? json['destinationName'],
-      ),
+      projectName: _asString(json['projectName'] ?? json['project_name'] ?? json['destinationName']),
       driverName: _asString(json['driverName'] ?? json['driver_name']),
-      driverType: _asString(
-        json['driverType'] ?? json['driver_type'],
-        fallback: 'bodeguero',
-      ),
-      vehicle: _asString(
-        json['vehicle'] ?? json['vehicleType'] ?? json['vehicle_type'],
-      ),
+      driverType: _asString(json['driverType'] ?? json['driver_type'], fallback: 'bodeguero'),
+      vehicle: _asString(json['vehicle'] ?? json['vehicleType'] ?? json['vehicle_type']),
       itemsSummary: _asString(json['itemsSummary'] ?? json['items_summary']),
       status: _asString(json['status'], fallback: 'en_ruta'),
       slaMinutes: _asInt(json['slaMinutes'] ?? json['sla_minutes']) ?? 60,
@@ -44,9 +37,7 @@ class LiveDispatch {
       lastLat: _asDouble(json['lastLat'] ?? json['last_lat']),
       lastLng: _asDouble(json['lastLng'] ?? json['last_lng']),
       lastPingAt: _asDateTime(json['lastPingAt'] ?? json['last_ping_at']),
-      createdAt:
-          _asDateTime(json['createdAt'] ?? json['created_at']) ??
-          DateTime.now(),
+      createdAt: _asDateTime(json['createdAt'] ?? json['created_at']) ?? DateTime.now(),
     );
   }
 
@@ -69,12 +60,7 @@ class LiveDispatch {
 
   bool get hasCoordinates => lastLat != null && lastLng != null;
 
-  LiveDispatch copyWith({
-    String? status,
-    double? lastLat,
-    double? lastLng,
-    DateTime? lastPingAt,
-  }) {
+  LiveDispatch copyWith({String? status, double? lastLat, double? lastLng, DateTime? lastPingAt}) {
     return LiveDispatch(
       id: id,
       code: code,
@@ -101,16 +87,9 @@ class TrackingRepository {
 
   Future<List<LiveDispatch>> listDispatches() async {
     final json = await _api.get('/tracking/dispatches');
-    final raw =
-        json['items'] ??
-        json['dispatches'] ??
-        json['data'] ??
-        const <dynamic>[];
+    final raw = json['items'] ?? json['dispatches'] ?? json['data'] ?? const <dynamic>[];
     if (raw is! List<dynamic>) return const [];
-    return raw
-        .whereType<Map<String, dynamic>>()
-        .map(LiveDispatch.fromJson)
-        .toList();
+    return raw.whereType<Map<String, dynamic>>().map(LiveDispatch.fromJson).toList();
   }
 
   Future<LiveDispatch> createDispatch({
@@ -148,10 +127,7 @@ class TrackingRepository {
       if (speedKmh != null) 'speedKmh': speedKmh,
       if (status != null) 'status': status,
     };
-    final json = await _api.post(
-      '/tracking/public/${Uri.encodeComponent(token)}/ping',
-      body,
-    );
+    final json = await _api.post('/tracking/public/${Uri.encodeComponent(token)}/ping', body);
     final payload = json['dispatch'] ?? json['item'] ?? json['data'];
     if (payload is Map<String, dynamic>) {
       return LiveDispatch.fromJson(payload);

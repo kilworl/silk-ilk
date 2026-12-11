@@ -10,20 +10,14 @@ import '../../domain/repositories/inspection_360_repository.dart';
 /// Visor interactivo 360° en el celular: arrastra con el dedo para girar el objeto,
 /// usa auto-giro, zoom con dos dedos y consulta los pines de defectos.
 class Inspection360ViewerPage extends StatefulWidget {
-  const Inspection360ViewerPage({
-    required this.assetName,
-    this.remote,
-    this.localPaths,
-    super.key,
-  });
+  const Inspection360ViewerPage({required this.assetName, this.remote, this.localPaths, super.key});
 
   final String assetName;
   final Inspection360Data? remote;
   final List<String>? localPaths;
 
   @override
-  State<Inspection360ViewerPage> createState() =>
-      _Inspection360ViewerPageState();
+  State<Inspection360ViewerPage> createState() => _Inspection360ViewerPageState();
 }
 
 class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
@@ -34,8 +28,7 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
   Inspection360PinData? _selectedPin;
 
   int get _frameCount {
-    if (widget.localPaths != null && widget.localPaths!.isNotEmpty)
-      return widget.localPaths!.length;
+    if (widget.localPaths != null && widget.localPaths!.isNotEmpty) return widget.localPaths!.length;
     return widget.remote?.frames.length ?? 0;
   }
 
@@ -122,16 +115,10 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
               widget.assetName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
+              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
             ),
             Text(
-              isLocal
-                  ? 'Vista previa 360° (sin subir)'
-                  : 'Modelo 360° · $n ángulos',
+              isLocal ? 'Vista previa 360° (sin subir)' : 'Modelo 360° · $n ángulos',
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
             ),
           ],
@@ -139,20 +126,14 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
         actions: [
           IconButton(
             tooltip: _autoSpin ? 'Pausar giro' : 'Auto-girar',
-            icon: Icon(
-              _autoSpin ? LucideIcons.pause : LucideIcons.play,
-              color: Colors.white,
-            ),
+            icon: Icon(_autoSpin ? LucideIcons.pause : LucideIcons.play, color: Colors.white),
             onPressed: _toggleSpin,
           ),
         ],
       ),
       body: n == 0
           ? const Center(
-              child: Text(
-                'No hay vistas 360° disponibles.',
-                style: TextStyle(color: Colors.white70),
-              ),
+              child: Text('No hay vistas 360° disponibles.', style: TextStyle(color: Colors.white70)),
             )
           : Column(
               children: [
@@ -181,14 +162,9 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
                                     widget.remote!.frames[_index].url,
                                     fit: BoxFit.contain,
                                     gaplessPlayback: true,
-                                    loadingBuilder: (_, child, progress) =>
-                                        progress == null
+                                    loadingBuilder: (_, child, progress) => progress == null
                                         ? child
-                                        : const Center(
-                                            child: CircularProgressIndicator(
-                                              color: Colors.white,
-                                            ),
-                                          ),
+                                        : const Center(child: CircularProgressIndicator(color: Colors.white)),
                                   ),
                                 // Pines de defectos en este ángulo
                                 for (final pin in _framePins)
@@ -196,24 +172,15 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
                                     left: (pin.x * constraints.maxWidth) - 14,
                                     top: (pin.y * constraints.maxHeight) - 14,
                                     child: GestureDetector(
-                                      onTap: () =>
-                                          setState(() => _selectedPin = pin),
+                                      onTap: () => setState(() => _selectedPin = pin),
                                       child: Container(
                                         width: 28,
                                         height: 28,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
                                           color: _pinColor(pin.severity),
-                                          border: Border.all(
-                                            color: Colors.white,
-                                            width: 2.5,
-                                          ),
-                                          boxShadow: const [
-                                            BoxShadow(
-                                              color: Colors.black54,
-                                              blurRadius: 8,
-                                            ),
-                                          ],
+                                          border: Border.all(color: Colors.white, width: 2.5),
+                                          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
                                         ),
                                         child: const Icon(
                                           LucideIcons.triangleAlert,
@@ -234,10 +201,7 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
                           right: 0,
                           child: Center(
                             child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 6,
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                               decoration: BoxDecoration(
                                 color: Colors.black.withValues(alpha: 0.65),
                                 borderRadius: BorderRadius.circular(999),
@@ -246,11 +210,7 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
-                                    LucideIcons.rotate3d,
-                                    color: Color(0xFF60A5FA),
-                                    size: 15,
-                                  ),
+                                  const Icon(LucideIcons.rotate3d, color: Color(0xFF60A5FA), size: 15),
                                   const SizedBox(width: 6),
                                   Text(
                                     '$_currentAngle° · Vista ${_index + 1} de $n · Arrastra para girar',
@@ -276,9 +236,7 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
                               decoration: BoxDecoration(
                                 color: const Color(0xFF1E293B),
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: _pinColor(_selectedPin!.severity),
-                                ),
+                                border: Border.all(color: _pinColor(_selectedPin!.severity)),
                               ),
                               child: Row(
                                 children: [
@@ -291,20 +249,12 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
                                   Expanded(
                                     child: Text(
                                       _selectedPin!.note,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 13,
-                                      ),
+                                      style: const TextStyle(color: Colors.white, fontSize: 13),
                                     ),
                                   ),
                                   IconButton(
-                                    icon: const Icon(
-                                      LucideIcons.x,
-                                      color: Colors.white70,
-                                      size: 18,
-                                    ),
-                                    onPressed: () =>
-                                        setState(() => _selectedPin = null),
+                                    icon: const Icon(LucideIcons.x, color: Colors.white70, size: 18),
+                                    onPressed: () => setState(() => _selectedPin = null),
                                   ),
                                 ],
                               ),
@@ -344,29 +294,12 @@ class _Inspection360ViewerPageState extends State<Inspection360ViewerPage> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              '0°',
-                              style: TextStyle(
-                                color: Colors.white54,
-                                fontSize: 11,
-                              ),
-                            ),
+                            const Text('0°', style: TextStyle(color: Colors.white54, fontSize: 11)),
                             Text(
-                              _autoSpin
-                                  ? 'Girando automáticamente'
-                                  : 'Desliza el dedo o la barra',
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11.5,
-                              ),
+                              _autoSpin ? 'Girando automáticamente' : 'Desliza el dedo o la barra',
+                              style: const TextStyle(color: Colors.white70, fontSize: 11.5),
                             ),
-                            const Text(
-                              '360°',
-                              style: TextStyle(
-                                color: Colors.white54,
-                                fontSize: 11,
-                              ),
-                            ),
+                            const Text('360°', style: TextStyle(color: Colors.white54, fontSize: 11)),
                           ],
                         ),
                       ],

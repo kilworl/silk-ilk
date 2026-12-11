@@ -79,8 +79,9 @@ void main() {
         localPhotoPaths: const [],
       ),
     );
-    when(() => remote.sync(any()))
-        .thenAnswer((_) async => const [SyncItemResult(clientId: 'a', accepted: true)]);
+    when(
+      () => remote.sync(any()),
+    ).thenAnswer((_) async => const [SyncItemResult(clientId: 'a', accepted: true)]);
 
     final report = await repository.syncPending();
     expect(report.applied, 1);
