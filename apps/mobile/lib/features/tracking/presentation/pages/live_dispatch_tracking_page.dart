@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/error/failure.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/silk_card.dart';
@@ -114,7 +115,7 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     }
 
     if (dispatch.trackingToken.isEmpty) {
-      _showSnack('Este despacho no tiene token de rastreo activo.', isError: true);
+      _showSnack('Este despacho aún no tiene enlace de seguimiento activo.', isError: true);
       return;
     }
 
@@ -195,7 +196,13 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
       });
     } catch (e) {
       if (!mounted) return;
-      _showSnack('No se pudo enviar ping GPS: $e', isError: true);
+      _showSnack(
+        humanizeError(
+          e,
+          fallback: 'No pudimos enviar tu ubicación ahora. Revisa tu señal e intenta de nuevo.',
+        ),
+        isError: true,
+      );
     } finally {
       _sendingPing = false;
     }
@@ -218,7 +225,7 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
   Future<void> _markDelivered(LiveDispatch dispatch) async {
     if (_markingDelivered.contains(dispatch.id)) return;
     if (dispatch.trackingToken.isEmpty) {
-      _showSnack('Este despacho no tiene token de rastreo activo.', isError: true);
+      _showSnack('Este despacho aún no tiene enlace de seguimiento activo.', isError: true);
       return;
     }
 
@@ -235,7 +242,10 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
       await _loadDispatches();
     } catch (e) {
       if (!mounted) return;
-      _showSnack('Error al marcar entregado: $e', isError: true);
+      _showSnack(
+        humanizeError(e, fallback: 'No pudimos marcar el despacho como entregado. Intenta de nuevo.'),
+        isError: true,
+      );
     } finally {
       if (mounted) {
         setState(() => _markingDelivered.remove(dispatch.id));

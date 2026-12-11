@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/error/failure.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/silk_card.dart';
@@ -225,7 +226,10 @@ class _OperationsHubPageState extends ConsumerState<OperationsHubPage> with Tick
             : 'Estado de ${rental.assetCode} actualizado a $status.',
       );
     } catch (e) {
-      _showSnack('No se pudo actualizar el alquiler: $e', isError: true);
+      _showSnack(
+        humanizeError(e, fallback: 'No pudimos actualizar el alquiler. Intenta de nuevo.'),
+        isError: true,
+      );
     } finally {
       if (mounted) setState(() => _busyIds.remove(rental.id));
     }
@@ -906,7 +910,10 @@ class _PurchaseReceptionSheetState extends ConsumerState<_PurchaseReceptionSheet
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'No se pudo guardar la recepción: $e';
+        _error = humanizeError(
+          e,
+          fallback: 'No pudimos guardar la recepción. Revisa los datos e intenta de nuevo.',
+        );
       });
     }
   }
@@ -1258,7 +1265,7 @@ class _MaterialLeftoverSheetState extends ConsumerState<_MaterialLeftoverSheet> 
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'No se pudo actualizar el material: $e';
+        _error = humanizeError(e, fallback: 'No pudimos actualizar el material. Intenta de nuevo.');
       });
     }
   }

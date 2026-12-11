@@ -64,7 +64,7 @@ export default async function MovementsPage({ searchParams }: PageProps<'/movimi
     <>
       <PageHeader
         title="Historial de movimientos"
-        description="Trazabilidad de todos los activos: quién, qué, cuándo y dónde."
+        description="Consulta todas las entradas, salidas, traslados y devoluciones de tus equipos, y filtra por tipo, proyecto o fechas."
         actions={
           canExport(role) ? (
             <ExportLinks hrefBase={`/api/export/movimientos?${apiQuery}`} />
@@ -96,14 +96,17 @@ export default async function MovementsPage({ searchParams }: PageProps<'/movimi
           ))}
       </div>
 
-      <form className="mb-6 flex flex-wrap items-end gap-2" role="search">
+      <form
+        className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end"
+        role="search"
+      >
         {filters.type && <input type="hidden" name="type" value={filters.type} />}
         <label className="text-xs font-medium text-slate-500">
           Proyecto
           <select
             name="projectId"
             defaultValue={filters.projectId ?? ''}
-            className={`${ui.input} mt-1 block`}
+            className={`${ui.input} mt-1 block w-full lg:w-auto`}
           >
             <option value="">Todos los proyectos</option>
             {history.projects.map((p) => (
@@ -119,7 +122,7 @@ export default async function MovementsPage({ searchParams }: PageProps<'/movimi
             type="date"
             name="desde"
             defaultValue={filters.desde}
-            className={`${ui.input} mt-1 block`}
+            className={`${ui.input} mt-1 block w-full lg:w-auto`}
           />
         </label>
         <label className="text-xs font-medium text-slate-500">
@@ -128,13 +131,18 @@ export default async function MovementsPage({ searchParams }: PageProps<'/movimi
             type="date"
             name="hasta"
             defaultValue={filters.hasta}
-            className={`${ui.input} mt-1 block`}
+            className={`${ui.input} mt-1 block w-full lg:w-auto`}
           />
         </label>
-        <button className={ui.primary}>Filtrar</button>
-        <Link href="/movimientos" className="px-2 py-2 text-sm text-slate-500 hover:text-slate-900">
-          Limpiar
-        </Link>
+        <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
+          <button className={`${ui.primary} flex-1 justify-center lg:flex-none`}>Filtrar</button>
+          <Link
+            href="/movimientos"
+            className="rounded-xl px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          >
+            Limpiar filtros
+          </Link>
+        </div>
       </form>
 
       <div className={`grid grid-cols-1 gap-6 ${history.audit ? 'xl:grid-cols-3' : ''}`}>

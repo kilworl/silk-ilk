@@ -1,21 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../../core/error/failure.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/silk_tokens.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/silk_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../catalog/presentation/controllers/catalog_providers.dart';
 import '../../domain/entities/asset.dart';
+import '../../domain/entities/asset_qr.dart';
 import '../../domain/entities/movement_type.dart';
 import '../controllers/asset_media_controller.dart';
 import '../controllers/asset_providers.dart';
-
-import 'package:qr_flutter/qr_flutter.dart';
-
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/theme/silk_tokens.dart';
-import '../../../../core/widgets/silk_card.dart';
-import '../../domain/entities/asset_qr.dart';
 import '../widgets/asset_media_section.dart';
 import '../widgets/movement_chip.dart';
 import '../widgets/status_chip.dart';
@@ -30,11 +29,40 @@ class AssetDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final asset = ref.watch(assetProvider(assetId));
     return Scaffold(
-      appBar: AppBar(title: const Text('Detalle de activo')),
+      appBar: AppBar(title: const Text('Ficha de la herramienta')),
       body: asset.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
-          child: Padding(padding: const EdgeInsets.all(24), child: Text('$e')),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: SilkCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, size: 38, color: SilkColors.muted),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No pudimos abrir esta herramienta',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    humanizeError(e, fallback: 'Revisa tu señal e intenta de nuevo en unos segundos.'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: SilkColors.muted, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(180, 48)),
+                    onPressed: () => ref.invalidate(assetProvider(assetId)),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
         data: (a) => _AssetDetail(asset: a),
       ),
@@ -108,11 +136,11 @@ class _AssetDetail extends ConsumerWidget {
           SilkCard(
             child: Column(
               children: [
-                _Fact('Modelo / serial', asset.serial ?? '—'),
-                _Fact('Marca', asset.brand ?? '—'),
-                _Fact('Proyecto', catalog?.project(asset.currentProjectId)?.display ?? '—'),
-                _Fact('Responsable', catalog?.person(asset.currentResponsibleId)?.name ?? '—'),
-                _Fact('Ubicación', asset.location ?? '—'),
+                _Fact('Modelo / serial', asset.serial ?? 'Sin registrar'),
+                _Fact('Marca', asset.brand ?? 'Sin registrar'),
+                _Fact('Proyecto', catalog?.project(asset.currentProjectId)?.display ?? 'Sin asignar'),
+                _Fact('Responsable', catalog?.person(asset.currentResponsibleId)?.name ?? 'Sin asignar'),
+                _Fact('Ubicación', asset.location ?? 'Por definir'),
                 _Fact('Último movimiento', formatDateTime(asset.lastMovementAt)),
               ],
             ),
@@ -122,6 +150,11 @@ class _AssetDetail extends ConsumerWidget {
           if (canMove && allowed.isNotEmpty) ...[
             const SizedBox(height: 20),
             const Text('Registrar movimiento', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            const Text(
+              'Toca la acción que vas a realizar con esta herramienta:',
+              style: TextStyle(fontSize: 13, color: SilkColors.muted),
+            ),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -142,10 +175,19 @@ class _AssetDetail extends ConsumerWidget {
           const SizedBox(height: 10),
           history.when(
             loading: () => const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
-            error: (e, _) =>
-                Padding(padding: const EdgeInsets.all(8), child: Text('Historial no disponible: $e')),
+            error: (_, _) => const SilkCard(
+              child: Text(
+                'No pudimos cargar el historial ahora. Desliza hacia abajo para intentar de nuevo.',
+                style: TextStyle(color: SilkColors.muted, fontSize: 13.5),
+              ),
+            ),
             data: (items) => items.isEmpty
-                ? const Padding(padding: EdgeInsets.all(8), child: Text('Sin movimientos.'))
+                ? const SilkCard(
+                    child: Text(
+                      'Todavía no hay movimientos registrados para esta herramienta.',
+                      style: TextStyle(color: SilkColors.muted, fontSize: 13.5),
+                    ),
+                  )
                 : Column(
                     children: [
                       for (var i = 0; i < items.length; i++)

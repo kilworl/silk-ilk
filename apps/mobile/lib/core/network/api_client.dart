@@ -66,13 +66,13 @@ Failure mapDioError(DioException e) {
   final code = error is Map<String, dynamic> ? error['code'] as String? : null;
 
   return switch (status) {
-    401 => UnauthorizedFailure(message ?? 'Sesión inválida.'),
-    404 => NotFoundFailure(message ?? 'No encontrado.'),
-    400 ||
-    403 ||
-    409 ||
-    422 => BusinessFailure(message ?? 'Solicitud inválida.', code: code ?? 'HTTP_$status'),
+    401 => UnauthorizedFailure(message ?? 'Revisa tu correo y contraseña, o vuelve a iniciar sesión.'),
+    404 => NotFoundFailure(message ?? 'No encontramos lo que buscabas.'),
+    400 || 403 || 409 || 422 => BusinessFailure(
+      message ?? 'Revisa los datos ingresados e intenta de nuevo.',
+      code: code ?? 'HTTP_$status',
+    ),
     null => const NetworkFailure(),
-    _ => UnexpectedFailure(message ?? 'Error del servidor ($status).'),
+    _ => UnexpectedFailure(message ?? 'El sistema no respondió a tiempo. Intenta de nuevo en unos segundos.'),
   };
 }

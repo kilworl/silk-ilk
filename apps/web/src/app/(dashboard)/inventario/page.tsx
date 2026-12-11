@@ -12,7 +12,7 @@ import { PageHeader } from '@/presentation/components/page-header';
 import { Pagination } from '@/presentation/components/pagination';
 import { ui } from '@/presentation/theme/tokens';
 
-export const metadata: Metadata = { title: 'Inventario de activos' };
+export const metadata: Metadata = { title: 'Inventario' };
 
 const str = (v: string | string[] | undefined) => (typeof v === 'string' && v ? v : undefined);
 
@@ -40,26 +40,26 @@ export default async function InventoryPage({ searchParams }: PageProps<'/invent
   return (
     <>
       <PageHeader
-        title="Inventario de activos"
-        description={`${inventory.total.toLocaleString('es-CO')} activos registrados`}
+        title="Inventario"
+        description={`Busca cualquier herramienta, equipo o andamio por nombre, código o frente de obra · ${inventory.total.toLocaleString('es-CO')} registrados.`}
         actions={
           <>
             {canManageAssets(role) && (
-              <Link href="/inventario/nuevo" className={ui.primary}>
-                <Plus className="h-4 w-4" aria-hidden /> Crear activo
+              <Link href="/inventario/nuevo" className={`${ui.primary} min-h-11`}>
+                <Plus className="h-4 w-4" aria-hidden /> Nueva herramienta
               </Link>
             )}
             {canManageAssets(role) && (
-              <Link href="/inventario/importar" className={ui.secondary}>
-                <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden /> Carga masiva
-                (Excel)
+              <Link href="/inventario/importar" className={`${ui.secondary} min-h-11`}>
+                <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden /> Subir desde
+                Excel
               </Link>
             )}
             <Link
               href={idsOnPage ? `/etiquetas?ids=${idsOnPage}` : '/etiquetas'}
-              className={ui.secondary}
+              className={`${ui.secondary} min-h-11`}
             >
-              <Printer className="h-4 w-4" aria-hidden /> Imprimir etiquetas
+              <Printer className="h-4 w-4" aria-hidden /> Imprimir etiquetas QR
             </Link>
             {canExport(role) && (
               <ExportLinks hrefBase={`/api/export/inventario?${new URLSearchParams(active)}`} />
@@ -73,7 +73,7 @@ export default async function InventoryPage({ searchParams }: PageProps<'/invent
         page={page}
         pages={pages}
         total={inventory.total}
-        noun="activos"
+        noun="herramientas"
         href={pageHref}
       />
     </>

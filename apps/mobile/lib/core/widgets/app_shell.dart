@@ -51,7 +51,7 @@ class AppShell extends StatelessWidget {
           NavigationDestination(
             icon: Icon(LucideIcons.boxes),
             selectedIcon: Icon(LucideIcons.boxes, color: SilkColors.primary),
-            label: 'Activos',
+            label: 'Inventario',
           ),
           NavigationDestination(
             icon: Icon(LucideIcons.scanLine, color: SilkColors.primary),
@@ -61,7 +61,7 @@ class AppShell extends StatelessWidget {
           NavigationDestination(
             icon: Icon(LucideIcons.refreshCw),
             selectedIcon: Icon(LucideIcons.refreshCw, color: SilkColors.primary),
-            label: 'Sincronizar',
+            label: 'Envíos',
           ),
           NavigationDestination(
             icon: Icon(LucideIcons.ellipsis),

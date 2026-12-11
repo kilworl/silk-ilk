@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../core/di/core_providers.dart';
+import '../../../../core/error/failure.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/silk_tokens.dart';
 import '../../../../core/utils/formatters.dart';
@@ -181,7 +182,27 @@ class HomePage extends ConsumerWidget {
                     pendingSync: 0,
                   ),
                 ),
-                error: (e, _) => SilkCard(child: Text('No se pudieron cargar los indicadores: $e')),
+                error: (e, _) => SilkCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        humanizeError(
+                          e,
+                          fallback: 'No pudimos cargar el resumen ahora. Revisa tu señal e intenta de nuevo.',
+                        ),
+                        style: const TextStyle(color: SilkColors.muted, fontSize: 13.5),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                        onPressed: () => ref.invalidate(dashboardProvider),
+                        icon: const Icon(LucideIcons.refreshCw, size: 16),
+                        label: const Text('Reintentar'),
+                      ),
+                    ],
+                  ),
+                ),
                 data: (s) => _Summary(summary: s, pendingSync: sync.pendingCount),
               ),
             ],
@@ -240,7 +261,7 @@ class HomePage extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    online ? 'En línea' : 'Offline',
+                    online ? 'Con señal' : 'Sin señal',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -268,7 +289,7 @@ class HomePage extends ConsumerWidget {
               tileColor: SilkColors.background,
               leading: const Icon(LucideIcons.refreshCw, color: SilkColors.primary),
               title: Text(
-                pendingSync > 0 ? 'Sincronizar ($pendingSync pendientes)' : 'Cola de sincronización',
+                pendingSync > 0 ? 'Envíos pendientes ($pendingSync)' : 'Envíos pendientes',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               trailing: const Icon(LucideIcons.chevronRight, size: 18),
@@ -408,7 +429,7 @@ class _OfflineBanner extends StatelessWidget {
         SizedBox(width: 12),
         Expanded(
           child: Text(
-            'Modo Offline Activado – sincroniza al volver la señal',
+            'Sin señal: puedes seguir trabajando. Todo se guardará en tu celular y se enviará solo al volver el internet.',
             style: TextStyle(color: Color(0xFF92400E), fontWeight: FontWeight.w600),
           ),
         ),

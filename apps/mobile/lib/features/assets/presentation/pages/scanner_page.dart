@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart' hide GeoPoint;
 
 import '../../../../core/di/core_providers.dart';
+import '../../../../core/error/failure.dart';
 import '../../../../core/location/location_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../controllers/asset_providers.dart';
@@ -43,7 +44,16 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
       if (mounted) context.pushReplacement('/assets/${asset.id}');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            humanizeError(
+              e,
+              fallback: 'No encontramos esa herramienta. Revisa el código o intenta de nuevo.',
+            ),
+          ),
+        ),
+      );
       setState(() => _resolving = false);
     }
   }
@@ -59,16 +69,37 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
       builder: (context) {
         final text = TextEditingController();
         return AlertDialog(
-          title: const Text('Código manual'),
-          content: TextField(
-            controller: text,
-            autofocus: true,
-            textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(hintText: 'AND-000123'),
+          title: const Text('Buscar por código'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Escribe el código impreso debajo de la etiqueta QR.',
+                style: TextStyle(fontSize: 13, color: SilkColors.muted),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: text,
+                autofocus: true,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (v) => Navigator.pop(context, v.trim()),
+                decoration: const InputDecoration(labelText: 'Código', hintText: 'Ejemplo: AND-000123'),
+              ),
+            ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-            TextButton(onPressed: () => Navigator.pop(context, text.text), child: const Text('Buscar')),
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(88, 44)),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(110, 44)),
+              onPressed: () => Navigator.pop(context, text.text.trim()),
+              child: const Text('Buscar'),
+            ),
           ],
         );
       },
@@ -90,15 +121,29 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
               final value = capture.barcodes.firstOrNull?.rawValue;
               if (value != null) _resolve(value);
             },
-            errorBuilder: (_, error) => const ColoredBox(
-              color: Color(0xFF0B1220),
+            errorBuilder: (_, error) => ColoredBox(
+              color: const Color(0xFF0B1220),
               child: Center(
                 child: Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Text(
-                    'Cámara no disponible. Usa "Código manual".',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70),
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.no_photography_outlined, color: Colors.white70, size: 44),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'No pudimos abrir la cámara.\nPuedes escribir el código de la herramienta manualmente.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white, fontSize: 15),
+                      ),
+                      const SizedBox(height: 18),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(minimumSize: const Size(200, 48)),
+                        onPressed: _manualEntry,
+                        icon: const Icon(Icons.keyboard),
+                        label: const Text('Escribir código'),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -113,17 +158,48 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    _GlassButton(icon: Icons.close, tooltip: 'Cerrar', onPressed: () => context.pop()),
-                    const Spacer(),
-                    _GlassButton(
-                      icon: _torch ? Icons.flashlight_off : Icons.flashlight_on,
-                      label: 'Linterna',
-                      onPressed: _toggleTorch,
+                    Row(
+                      children: [
+                        _GlassButton(icon: Icons.close, tooltip: 'Cerrar', onPressed: () => context.pop()),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _GlassButton(
+                                icon: _torch ? Icons.flashlight_off : Icons.flashlight_on,
+                                label: 'Linterna',
+                                onPressed: _toggleTorch,
+                              ),
+                              _GlassButton(
+                                icon: Icons.keyboard,
+                                label: 'Escribir código',
+                                onPressed: _manualEntry,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    _GlassButton(icon: Icons.keyboard, label: 'Código manual', onPressed: _manualEntry),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: const Text(
+                        'Apunta la cámara al código QR pegado en la herramienta',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 13.5),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -133,11 +209,11 @@ class _ScannerPageState extends ConsumerState<ScannerPage> {
           Positioned(
             left: 20,
             right: 20,
-            bottom: 40,
+            bottom: 36,
             child: Column(
               children: [
                 _GpsCard(point: gps.value, loading: gps.isLoading),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
                 Semantics(
                   button: true,
                   label: 'Escanear de nuevo',
@@ -186,7 +262,7 @@ class _ScanFrame extends StatelessWidget {
                   decoration: const BoxDecoration(color: Colors.black, backgroundBlendMode: BlendMode.dstOut),
                 ),
                 Align(
-                  alignment: const Alignment(0, -0.2),
+                  alignment: const Alignment(0, -0.15),
                   child: Container(
                     width: side,
                     height: side,
@@ -197,7 +273,7 @@ class _ScanFrame extends StatelessWidget {
             ),
           ),
           Align(
-            alignment: const Alignment(0, -0.2),
+            alignment: const Alignment(0, -0.15),
             child: Container(
               width: side,
               height: side,
@@ -225,25 +301,28 @@ class _GlassButton extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
     message: tooltip ?? label ?? '',
     child: Material(
-      color: Colors.white.withValues(alpha: 0.16),
+      color: Colors.white.withValues(alpha: 0.18),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
         onTap: onPressed,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: label == null ? 10 : 14, vertical: 10),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: Colors.white, size: 20),
-              if (label != null) ...[
-                const SizedBox(width: 6),
-                Text(
-                  label!,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: label == null ? 10 : 14, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: Colors.white, size: 20),
+                if (label != null) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    label!,
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -260,7 +339,7 @@ class _GpsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = point != null;
-    final color = active ? SilkColors.success : const Color(0xFF64748B);
+    final color = active ? SilkColors.success : const Color(0xFF475569);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -276,13 +355,15 @@ class _GpsCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  active ? 'GPS activo' : (loading ? 'Buscando GPS…' : 'GPS no disponible'),
+                  active
+                      ? 'Ubicación lista'
+                      : (loading ? 'Buscando tu ubicación…' : 'Sin ubicación GPS · Puedes continuar igual'),
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                 ),
                 if (active)
-                  Text(
-                    '${point!.latitude.toStringAsFixed(5)}, ${point!.longitude.toStringAsFixed(5)}',
-                    style: const TextStyle(color: Colors.white, fontFeatures: [FontFeature.tabularFigures()]),
+                  const Text(
+                    'Se guardará automáticamente al registrar el movimiento',
+                    style: TextStyle(color: Colors.white, fontSize: 12.5),
                   ),
               ],
             ),

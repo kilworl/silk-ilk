@@ -12,9 +12,9 @@ enum AssetType {
 
 enum AssetStatus {
   disponible('Disponible'),
-  enUso('En uso'),
+  enUso('En obra'),
   prestado('Prestado'),
-  mantenimiento('Mantenimiento'),
+  mantenimiento('En mantenimiento'),
   danado('Dañado'),
   perdido('Perdido'),
   baja('De baja');

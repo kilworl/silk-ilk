@@ -21,10 +21,14 @@ class SyncBanner extends ConsumerWidget {
             : Icon(rejected ? Icons.error_outline : Icons.cloud_off),
         title: Text(
           rejected
-              ? '${sync.rejectedCount} movimiento(s) rechazado(s) por revisar'
-              : '${sync.pendingCount} movimiento(s) sin enviar',
+              ? '${sync.rejectedCount} movimiento(s) por revisar'
+              : '${sync.pendingCount} movimiento(s) guardado(s) sin señal',
         ),
-        subtitle: const Text('Se envían solos al recuperar la señal.'),
+        subtitle: Text(
+          rejected
+              ? 'Toca aquí para ver el detalle.'
+              : 'Se enviarán solos al volver el internet. Toca para verlos.',
+        ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.push('/sync'),
       ),

@@ -1,20 +1,21 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/error/failure.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/silk_card.dart';
 import '../../../assets/domain/entities/asset.dart';
 import '../../../assets/domain/entities/movement_type.dart';
 import '../../../assets/presentation/controllers/asset_providers.dart';
 import '../../../assets/presentation/widgets/movement_chip.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/silk_card.dart';
 import '../../../catalog/domain/entities/catalog.dart';
 import '../../../catalog/presentation/controllers/catalog_providers.dart';
-import '../../domain/entities/pending_movement.dart';
 import '../../data/datasources/photo_compressor.dart';
+import '../../domain/entities/pending_movement.dart';
 import '../../domain/usecases/register_movement.dart';
 import '../controllers/movement_providers.dart';
 
@@ -41,7 +42,39 @@ class RegisterMovementPage extends ConsumerWidget {
           type: type,
         ),
         (AsyncError(:final error), _) || (_, AsyncError(:final error)) => Center(
-          child: Padding(padding: const EdgeInsets.all(24), child: Text('$error')),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: SilkCard(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, size: 38, color: SilkColors.muted),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No pudimos abrir el formulario',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    humanizeError(error, fallback: 'Revisa tu señal e intenta de nuevo en unos segundos.'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: SilkColors.muted, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(180, 48)),
+                    onPressed: () {
+                      ref.invalidate(assetProvider(assetId));
+                      ref.invalidate(catalogProvider);
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
         _ => const Center(child: CircularProgressIndicator()),
       },
@@ -103,23 +136,39 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
         SnackBar(
           content: Text(
             outcome == SubmitOutcome.synced
-                ? '${_type.label} registrada ✔'
-                : 'Sin señal: guardado en el celular, se enviará al reconectar.',
+                ? '¡Listo! ${_type.label} guardada.'
+                : 'Sin señal: se guardó en tu celular y se enviará solo al volver el internet.',
           ),
         ),
       );
       if (mounted) context.pop();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('$e')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            humanizeError(
+              e,
+              fallback: 'No pudimos guardar el movimiento. Revisa los datos e intenta de nuevo.',
+            ),
+          ),
+        ),
+      );
       if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _addPhoto(ImageSource source) async {
-    final picked = await ImagePicker().pickImage(source: source, imageQuality: 85);
-    if (picked == null) return;
-    final stored = await const PhotoCompressor().persist(picked.path);
-    if (mounted) setState(() => _photos.add(stored));
+    try {
+      final picked = await ImagePicker().pickImage(source: source, imageQuality: 85);
+      if (picked == null) return;
+      final stored = await const PhotoCompressor().persist(picked.path);
+      if (mounted) setState(() => _photos.add(stored));
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No pudimos abrir la cámara o la galería. Intenta de nuevo.')),
+      );
+    }
   }
 
   @override
@@ -152,7 +201,12 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
+        const Text(
+          'Completa los datos y toca "Guardar movimiento" al final.',
+          style: TextStyle(fontSize: 13, color: SilkColors.muted),
+        ),
+        const SizedBox(height: 16),
         DropdownButtonFormField<String>(
           key: const Key('movement-type'),
           initialValue: type.apiValue,
@@ -185,7 +239,10 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
             initialValue: _projectId,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: type.projectRule == FieldRule.required ? 'Proyecto destino' : 'Proyecto (opcional)',
+              labelText: type.projectRule == FieldRule.required
+                  ? 'Proyecto u obra destino'
+                  : 'Proyecto (opcional)',
+              hintText: 'Elige una obra',
             ),
             items: [
               for (final p in widget.catalog.projects) DropdownMenuItem(value: p.id, child: Text(p.display)),
@@ -200,8 +257,9 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
             isExpanded: true,
             decoration: InputDecoration(
               labelText: type.responsibleRule == FieldRule.required
-                  ? 'Responsable'
+                  ? 'Persona responsable'
                   : 'Responsable (opcional)',
+              hintText: 'Elige una persona',
             ),
             items: [
               for (final p in widget.catalog.people) DropdownMenuItem(value: p.id, child: Text(p.name)),
@@ -212,7 +270,10 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
         ],
         TextField(
           controller: _location,
-          decoration: const InputDecoration(labelText: 'Ubicación (opcional)', hintText: 'Torre 2, piso 5'),
+          decoration: const InputDecoration(
+            labelText: 'Ubicación exacta (opcional)',
+            hintText: 'Ej: Torre 2, piso 5',
+          ),
         ),
         const SizedBox(height: 16),
         _EvidenceBox(
@@ -227,20 +288,21 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
           controller: _notes,
           maxLines: 3,
           decoration: const InputDecoration(
-            labelText: 'Notas',
-            hintText: 'Estado, novedades, observaciones…',
+            labelText: 'Observaciones (opcional)',
+            hintText: 'Estado del equipo, golpes, accesorios entregados…',
           ),
         ),
         const SizedBox(height: 8),
         const Text(
-          'Se guardan automáticamente la fecha, la hora, tu usuario y la ubicación GPS.',
-          style: TextStyle(color: SilkColors.muted, fontSize: 12),
+          'La fecha, la hora, tu nombre y la ubicación se guardan automáticamente.',
+          style: TextStyle(color: SilkColors.muted, fontSize: 12.5),
         ),
         const SizedBox(height: 20),
         FilledButton(
           key: const Key('save-movement'),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
           onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Registrando…' : 'Registrar'),
+          child: Text(_saving ? 'Guardando…' : 'Guardar movimiento'),
         ),
       ],
     );
@@ -252,7 +314,7 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
   }
 }
 
-/// Recuadro de evidencias: "Adjuntar archivo / Tomar fotos de evidencia".
+/// Recuadro de evidencias: "Tomar fotos de evidencia".
 class _EvidenceBox extends StatelessWidget {
   const _EvidenceBox({
     required this.required,
@@ -296,23 +358,27 @@ class _EvidenceBox extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Adjuntar archivo / Tomar fotos de evidencia',
+                  'Tomar fotos de evidencia',
+                  textAlign: TextAlign.center,
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  required ? 'Obligatoria al menos 1 foto (máx. 5)' : 'Hasta 5 fotos',
-                  style: const TextStyle(color: SilkColors.muted, fontSize: 12),
+                  required ? 'Obligatoria al menos 1 foto (máx. 5)' : 'Opcional · hasta 5 fotos',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: SilkColors.muted, fontSize: 12.5),
                 ),
               ],
             ),
           ),
         ),
         TextButton.icon(
+          style: TextButton.styleFrom(minimumSize: const Size(160, 44)),
           onPressed: onGallery,
           icon: const Icon(Icons.photo_library_outlined),
           label: const Text('Elegir de la galería'),
         ),
-        if (photos.isNotEmpty)
+        if (photos.isNotEmpty) ...[
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -322,19 +388,29 @@ class _EvidenceBox extends StatelessWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.file(File(path), width: 72, height: 72, fit: BoxFit.cover),
+                      child: Image.file(File(path), width: 76, height: 76, fit: BoxFit.cover),
                     ),
                     Positioned(
-                      right: 0,
-                      child: IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () => onRemove(path),
+                      right: 4,
+                      top: 4,
+                      child: InkWell(
+                        onTap: () => onRemove(path),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.close, size: 16, color: Colors.white),
+                        ),
                       ),
                     ),
                   ],
                 ),
             ],
           ),
+        ],
       ],
     ),
   );
