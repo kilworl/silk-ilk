@@ -7,19 +7,40 @@ import {
   Clock,
   FileBarChart2,
   FlaskConical,
+  FolderKanban,
   HardHat,
   Layers,
+  ShieldCheck,
   Truck,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { ROLE_LABEL, type Role } from '@/domain/catalog';
 import { KpiCard } from '../ui/kpi-card';
 import { LogisticsTrackingPanel } from './logistics-tracking-panel';
-import { MaterialsExpiryPanel } from './materials-expiry-panel';
-import { PurchasesChecklistPanel } from './purchases-checklist-panel';
-import { RentalsPanel } from './rentals-panel';
+import { MaterialsExpiryPanel, type CreateMaterialInput } from './materials-expiry-panel';
+import {
+  createPhase1Item,
+  fetchPhase1List,
+  normalizeMaterial,
+  normalizeMaterialList,
+  normalizePurchase,
+  normalizePurchaseList,
+  normalizeRental,
+  normalizeRentalList,
+  normalizeSingleRecord,
+  patchPhase1Item,
+} from './phase1-api';
+import { ProjectDocsPanel } from './project-docs-panel';
+import {
+  PurchasesChecklistPanel,
+  type CreatePurchaseOrderInput,
+  type SavePurchaseOrderInput,
+} from './purchases-checklist-panel';
+import { RentalsPanel, type CreateRentalInput } from './rentals-panel';
 import { ReportsOcrPanel } from './reports-ocr-panel';
 import {
   formatCop,
@@ -40,25 +61,103 @@ import {
   type WeeklyPlanItem,
 } from './types';
 
-type HubTab = 'alquileres' | 'compras' | 'materiales' | 'logistica' | 'informes';
+type HubTab = 'alquileres' | 'compras' | 'materiales' | 'proyectos' | 'logistica' | 'informes';
 
 const TABS: { id: HubTab; label: string; icon: LucideIcon }[] = [
   { id: 'alquileres', label: 'Alquileres y Propios', icon: Wrench },
   { id: 'compras', label: 'Compras → Frente', icon: ClipboardCheck },
   { id: 'materiales', label: 'Materiales y FEFO', icon: FlaskConical },
+  { id: 'proyectos', label: 'Proyectos y Actas', icon: FolderKanban },
   { id: 'logistica', label: 'Logística y GPS', icon: Truck },
   { id: 'informes', label: 'Informes y OCR', icon: FileBarChart2 },
 ];
 
-export function OperationsHub() {
+const ROLE_BADGE_STYLE: Record<Role, string> = {
+  admin: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
+  bodega: 'bg-blue-50 text-blue-700 ring-blue-600/20',
+  campo: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  cliente: 'bg-slate-100 text-slate-700 ring-slate-500/20',
+};
+
+interface OperationsHubProps {
+  userRole?: Role;
+  userName?: string;
+}
+
+export function OperationsHub({ userRole = 'admin', userName }: OperationsHubProps) {
+  const canWrite = userRole !== 'cliente';
+
   const [tenantId, setTenantId] = useState<TenantId>('ilk');
   const [selectedFrontId, setSelectedFrontId] = useState<string>('todos');
   const [activeTab, setActiveTab] = useState<HubTab>('alquileres');
 
-  const [rentals, setRentals] = useState<RentalItem[]>(INITIAL_RENTALS);
-  const [purchases, setPurchases] = useState<DirectPurchaseOrder[]>(INITIAL_PURCHASES);
-  const [materials, setMaterials] = useState<SiteMaterialBatch[]>(INITIAL_MATERIALS);
+  const [rentals, setRentals] = useState<RentalItem[]>(() =>
+    INITIAL_RENTALS.filter((r) => r.tenantId === 'ilk'),
+  );
+  const [purchases, setPurchases] = useState<DirectPurchaseOrder[]>(() =>
+    INITIAL_PURCHASES.filter((p) => p.tenantId === 'ilk'),
+  );
+  const [materials, setMaterials] = useState<SiteMaterialBatch[]>(() =>
+    INITIAL_MATERIALS.filter((m) => m.tenantId === 'ilk'),
+  );
   const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlanItem[]>(INITIAL_WEEKLY_PLAN);
+
+  const [rentalsApiState, setRentalsApiState] = useState<'loading' | 'live' | 'offline'>('loading');
+  const [purchasesApiState, setPurchasesApiState] = useState<'loading' | 'live' | 'offline'>(
+    'loading',
+  );
+  const [materialsApiState, setMaterialsApiState] = useState<'loading' | 'live' | 'offline'>(
+    'loading',
+  );
+
+  const syncTenantResources = useCallback(async (targetTenant: TenantId) => {
+    setRentalsApiState('loading');
+    setPurchasesApiState('loading');
+    setMaterialsApiState('loading');
+
+    const [rentalsRes, purchasesRes, materialsRes] = await Promise.all([
+      fetchPhase1List('rentals', targetTenant, normalizeRentalList),
+      fetchPhase1List('purchases', targetTenant, normalizePurchaseList),
+      fetchPhase1List('materials', targetTenant, normalizeMaterialList),
+    ]);
+
+    if (rentalsRes.ok) {
+      setRentals(rentalsRes.data);
+      setRentalsApiState('live');
+    } else {
+      setRentals(INITIAL_RENTALS.filter((r) => r.tenantId === targetTenant));
+      setRentalsApiState('offline');
+    }
+
+    if (purchasesRes.ok) {
+      setPurchases(purchasesRes.data);
+      setPurchasesApiState('live');
+    } else {
+      setPurchases(INITIAL_PURCHASES.filter((p) => p.tenantId === targetTenant));
+      setPurchasesApiState('offline');
+    }
+
+    if (materialsRes.ok) {
+      setMaterials(materialsRes.data);
+      setMaterialsApiState('live');
+    } else {
+      setMaterials(INITIAL_MATERIALS.filter((m) => m.tenantId === targetTenant));
+      setMaterialsApiState('offline');
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (!cancelled) {
+        void syncTenantResources(tenantId);
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [tenantId, syncTenantResources]);
 
   const activeTenant = TENANTS.find((t) => t.id === tenantId) ?? TENANTS[0];
 
@@ -135,23 +234,81 @@ export function OperationsHub() {
     setSelectedFrontId('todos');
   };
 
-  const handleToggleRentalPause = (id: string) => {
-    setRentals((prev) =>
-      prev.map((r) =>
-        r.id === id ? { ...r, status: r.status === 'pausado' ? 'activo' : 'pausado' } : r,
-      ),
-    );
+  // --- Rentals mutations (POST & PATCH /api/phase1/rentals) ---
+  const handleCreateRental = async (input: CreateRentalInput) => {
+    if (!canWrite) return;
+    const payload = {
+      ...input,
+      elapsedHours: 0,
+      startedAtIso: new Date().toISOString(),
+      status: 'activo',
+    };
+    const res = await createPhase1Item('rentals', payload);
+    if (res.ok) {
+      const created =
+        normalizeSingleRecord(res.payload, ['rental', 'item', 'data'], normalizeRental, tenantId) ??
+        normalizeRental({ ...payload, id: `r-${Date.now()}` }, tenantId);
+      setRentals((prev) => [created, ...prev]);
+      setRentalsApiState('live');
+      toast.success(`Equipo ${created.code} guardado en Neon Postgres.`);
+    } else {
+      const localItem = normalizeRental({ ...payload, id: `r-local-${Date.now()}` }, tenantId);
+      setRentals((prev) => [localItem, ...prev]);
+      toast.warning(`API no disponible (${res.error}). Equipo agregado en vista local.`);
+    }
   };
 
-  const handleRequestRentalReturn = (id: string) => {
+  const handleToggleRentalPause = async (id: string) => {
+    if (!canWrite) return;
+    const target = rentals.find((r) => r.id === id);
+    if (!target) return;
+    const nextStatus: RentalItem['status'] = target.status === 'pausado' ? 'activo' : 'pausado';
+
+    setRentals((prev) => prev.map((r) => (r.id === id ? { ...r, status: nextStatus } : r)));
+
+    const res = await patchPhase1Item('rentals', id, {
+      tenantId,
+      status: nextStatus,
+    });
+    if (res.ok) {
+      setRentalsApiState('live');
+      toast.info(
+        nextStatus === 'activo'
+          ? `Contador reanudado para ${target.code} (guardado)`
+          : `Equipo ${target.code} puesto en stand-by (guardado)`,
+      );
+    } else {
+      toast.warning(`Estado actualizado localmente para ${target.code} (${res.error}).`);
+    }
+  };
+
+  const handleRequestRentalReturn = async (id: string) => {
+    if (!canWrite) return;
+    const target = rentals.find((r) => r.id === id);
+    if (!target) return;
+
     setRentals((prev) => prev.map((r) => (r.id === id ? { ...r, status: 'en_devolucion' } : r)));
+
+    const res = await patchPhase1Item('rentals', id, {
+      tenantId,
+      status: 'en_devolucion',
+      returnedAt: new Date().toISOString(),
+    });
+    if (res.ok) {
+      setRentalsApiState('live');
+      toast.success(`Corte y retiro programado para ${target.code} (${target.supplier})`);
+    } else {
+      toast.warning(`Corte registrado localmente para ${target.code} (${res.error}).`);
+    }
   };
 
+  // --- Purchases mutations (POST & PATCH /api/phase1/purchases) ---
   const handleUpdatePurchaseItem = (
     orderId: string,
     itemId: string,
     patch: { status?: ChecklistItemStatus; receivedQty?: number; notes?: string },
   ) => {
+    if (!canWrite) return;
     setPurchases((prev) =>
       prev.map((order) => {
         if (order.id !== orderId) return order;
@@ -163,19 +320,180 @@ export function OperationsHub() {
     );
   };
 
-  const handleReassignLeftover = (id: string) => {
-    setMaterials((prev) =>
-      prev.map((m) =>
-        m.id === id ? { ...m, container: `${m.container} · Traslado solicitado` } : m,
+  const handleCreatePurchaseOrder = async (input: CreatePurchaseOrderInput) => {
+    if (!canWrite) return;
+    const payload = {
+      tenantId: input.tenantId,
+      poNumber: input.poNumber,
+      remisionNumber: input.remisionNumber,
+      supplier: input.supplier,
+      frontId: input.frontId,
+      frontName: input.frontName,
+      receiverName: input.receiverName,
+      etaLabel: 'En recepción en frente',
+      status: 'abierta',
+      items: [
+        {
+          id: `pi-${Date.now()}`,
+          sku: input.itemSku,
+          description: input.itemDescription,
+          unit: input.itemUnit,
+          orderedQty: input.itemQty,
+          receivedQty: input.itemQty,
+          status: 'pendiente',
+          notes: '',
+        },
+      ],
+    };
+
+    const res = await createPhase1Item('purchases', payload);
+    if (res.ok) {
+      const created =
+        normalizeSingleRecord(
+          res.payload,
+          ['purchase', 'order', 'item', 'data'],
+          normalizePurchase,
+          tenantId,
+        ) ?? normalizePurchase({ ...payload, id: `po-${Date.now()}` }, tenantId);
+      setPurchases((prev) => [created, ...prev]);
+      setPurchasesApiState('live');
+      toast.success(`Orden ${created.poNumber} creada en Neon Postgres.`);
+    } else {
+      const localOrder = normalizePurchase({ ...payload, id: `po-local-${Date.now()}` }, tenantId);
+      setPurchases((prev) => [localOrder, ...prev]);
+      toast.warning(`API no disponible (${res.error}). Orden creada en vista local.`);
+    }
+  };
+
+  const handleSavePurchaseOrder = async (input: SavePurchaseOrderInput) => {
+    if (!canWrite) return;
+    const target = purchases.find((o) => o.id === input.orderId);
+
+    setPurchases((prev) =>
+      prev.map((order) =>
+        order.id === input.orderId
+          ? {
+              ...order,
+              items: input.items,
+              status: input.status ?? order.status,
+              signatureDataUrl: input.signature?.dataUrl ?? order.signatureDataUrl,
+              signatureHash: input.signature?.hash ?? order.signatureHash,
+              signedAt: input.signature?.signedAt ?? order.signedAt,
+            }
+          : order,
       ),
     );
+
+    const res = await patchPhase1Item('purchases', input.orderId, {
+      tenantId,
+      items: input.items,
+      status: input.status ?? 'abierta',
+      signatureDataUrl: input.signature?.dataUrl ?? null,
+      signatureHash: input.signature?.hash ?? null,
+      signedAt: input.signature?.signedAt ?? null,
+    });
+
+    if (res.ok) {
+      setPurchasesApiState('live');
+      if (input.signature && input.status === 'cerrada') {
+        toast.success(
+          `Recepción ${target?.poNumber ?? ''} sellada y cerrada en Neon Postgres (${input.signature.hash})`,
+        );
+      } else {
+        toast.success(`Checklist de ${target?.poNumber ?? 'orden'} guardado en servidor.`);
+      }
+    } else {
+      toast.warning(`Cambios guardados localmente (${res.error}).`);
+    }
+  };
+
+  // --- Materials mutations (POST & PATCH /api/phase1/materials) ---
+  const handleCreateMaterial = async (input: CreateMaterialInput) => {
+    if (!canWrite) return;
+    const payload = {
+      ...input,
+    };
+    const res = await createPhase1Item('materials', payload);
+    if (res.ok) {
+      const created =
+        normalizeSingleRecord(
+          res.payload,
+          ['material', 'batch', 'item', 'data'],
+          normalizeMaterial,
+          tenantId,
+        ) ?? normalizeMaterial({ ...payload, id: `mat-${Date.now()}` }, tenantId);
+      setMaterials((prev) => [created, ...prev]);
+      setMaterialsApiState('live');
+      toast.success(`Lote ${created.code} registrado en Neon Postgres.`);
+    } else {
+      const localBatch = normalizeMaterial({ ...payload, id: `mat-local-${Date.now()}` }, tenantId);
+      setMaterials((prev) => [localBatch, ...prev]);
+      toast.warning(`API no disponible (${res.error}). Lote agregado localmente.`);
+    }
+  };
+
+  const handleReassignLeftover = async (id: string) => {
+    if (!canWrite) return;
+    const target = materials.find((m) => m.id === id);
+    if (!target) return;
+    const nextContainer = target.container.includes('Traslado solicitado')
+      ? target.container
+      : `${target.container} · Traslado solicitado`;
+
+    setMaterials((prev) => prev.map((m) => (m.id === id ? { ...m, container: nextContainer } : m)));
+
+    const res = await patchPhase1Item('materials', id, {
+      tenantId,
+      container: nextContainer,
+      reusableLeftover: true,
+    });
+    if (res.ok) {
+      setMaterialsApiState('live');
+      toast.success(
+        `Traslado interno FEFO guardado para ${target.code} (${target.quantity} ${target.unit})`,
+      );
+    } else {
+      toast.warning(`Traslado registrado localmente para ${target.code} (${res.error}).`);
+    }
+  };
+
+  const handleQuarantineMaterial = async (id: string) => {
+    if (!canWrite) return;
+    const target = materials.find((m) => m.id === id);
+    if (!target) return;
+    const nextContainer = target.container.includes('Cuarentena')
+      ? target.container
+      : `${target.container} · Cuarentena ambiental`;
+
+    setMaterials((prev) =>
+      prev.map((m) =>
+        m.id === id
+          ? { ...m, status: 'vencido', reusableLeftover: false, container: nextContainer }
+          : m,
+      ),
+    );
+
+    const res = await patchPhase1Item('materials', id, {
+      tenantId,
+      status: 'vencido',
+      reusableLeftover: false,
+      container: nextContainer,
+    });
+    if (res.ok) {
+      setMaterialsApiState('live');
+      toast.warning(`Lote ${target.lot} bloqueado en cuarentena y persistido en servidor.`);
+    } else {
+      toast.warning(`Lote ${target.lot} bloqueado localmente (${res.error}).`);
+    }
   };
 
   const handleChangeWeeklyTransport = (id: string, transport: TransportType) => {
+    if (!canWrite) return;
     setWeeklyPlan((prev) => prev.map((w) => (w.id === id ? { ...w, transport } : w)));
   };
 
   const handleConfirmWeeklyItem = (id: string) => {
+    if (!canWrite) return;
     setWeeklyPlan((prev) =>
       prev.map((w) =>
         w.id === id
@@ -197,6 +515,7 @@ export function OperationsHub() {
       frontName: targetFront?.name ?? result.frontDetected,
       receiverName: targetFront?.supervisor ?? 'Supervisor de frente',
       etaLabel: `Importada por OCR (${result.overallConfidence}% conf.)`,
+      status: 'abierta',
       items: result.items.map((it, idx) => ({
         id: `ocr-it-${Date.now()}-${idx}`,
         sku: it.sku,
@@ -210,11 +529,29 @@ export function OperationsHub() {
     };
     setPurchases((prev) => [newOrder, ...prev]);
     setActiveTab('compras');
+
+    if (canWrite) {
+      void createPhase1Item('purchases', newOrder as unknown as Record<string, unknown>).then(
+        (res) => {
+          if (res.ok) {
+            const persisted = normalizeSingleRecord(
+              res.payload,
+              ['purchase', 'order', 'item', 'data'],
+              normalizePurchase,
+              tenantId,
+            );
+            if (persisted) {
+              setPurchases((prev) => prev.map((o) => (o.id === newOrder.id ? persisted : o)));
+            }
+          }
+        },
+      );
+    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header + Multitenant Switcher */}
+      {/* Header + Role Badge + Multitenant Switcher */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -222,14 +559,22 @@ export function OperationsHub() {
               <Layers className="h-3.5 w-3.5" aria-hidden />
               Fase 1 · Centro de Control Operativo
             </span>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${ROLE_BADGE_STYLE[userRole]}`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+              {ROLE_LABEL[userRole]}
+              {userName ? ` · ${userName}` : ''}
+              {!canWrite ? ' (Solo lectura)' : ''}
+            </span>
             <span className="text-xs text-slate-400">{activeTenant.zone}</span>
           </div>
           <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-slate-900">
             Operaciones Mamonal — {activeTenant.name}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            Alquileres en vivo, compras directas con firma electrónica, FEFO, SLA ≤ 60 min y OCR de
-            remisiones.
+            Alquileres en vivo, compras directas con firma electrónica, FEFO, proyectos y actas, SLA
+            ≤ 60 min y OCR de remisiones.
           </p>
         </div>
 
@@ -388,23 +733,50 @@ export function OperationsHub() {
       <div>
         {activeTab === 'alquileres' && (
           <RentalsPanel
+            tenantId={tenantId}
+            userRole={userRole}
+            fronts={tenantFronts}
             rentals={tenantRentals}
+            apiState={rentalsApiState}
             onTogglePause={handleToggleRentalPause}
             onRequestReturn={handleRequestRentalReturn}
+            onCreateRental={handleCreateRental}
           />
         )}
 
         {activeTab === 'compras' && (
           <PurchasesChecklistPanel
+            tenantId={tenantId}
+            userRole={userRole}
+            fronts={tenantFronts}
             orders={tenantPurchases}
+            apiState={purchasesApiState}
             onUpdateItem={handleUpdatePurchaseItem}
+            onCreateOrder={handleCreatePurchaseOrder}
+            onSaveOrder={handleSavePurchaseOrder}
           />
         )}
 
         {activeTab === 'materiales' && (
           <MaterialsExpiryPanel
+            tenantId={tenantId}
+            userRole={userRole}
+            fronts={tenantFronts}
             materials={tenantMaterials}
+            apiState={materialsApiState}
             onReassignLeftover={handleReassignLeftover}
+            onQuarantineMaterial={handleQuarantineMaterial}
+            onCreateMaterial={handleCreateMaterial}
+          />
+        )}
+
+        {activeTab === 'proyectos' && (
+          <ProjectDocsPanel
+            tenantId={tenantId}
+            userRole={userRole}
+            userName={userName}
+            fronts={tenantFronts}
+            selectedFrontId={selectedFrontId}
           />
         )}
 

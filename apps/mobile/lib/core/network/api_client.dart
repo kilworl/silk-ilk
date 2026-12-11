@@ -28,6 +28,9 @@ class ApiClient {
   Future<Map<String, dynamic>> put(String path, Object body) =>
       _send(() => _dio.put<Map<String, dynamic>>(path, data: body));
 
+  Future<Map<String, dynamic>> patch(String path, Object body) =>
+      _send(() => _dio.patch<Map<String, dynamic>>(path, data: body));
+
   Future<void> delete(String path) async {
     try {
       await _dio.delete<void>(path);

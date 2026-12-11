@@ -11,6 +11,7 @@ import '../../features/auth/presentation/pages/more_page.dart';
 import '../../features/dashboard/presentation/pages/home_page.dart';
 import '../../features/movements/presentation/pages/register_movement_page.dart';
 import '../../features/movements/presentation/pages/sync_queue_page.dart';
+import '../../features/phase1/presentation/pages/operations_hub_page.dart';
 import '../../features/tracking/presentation/pages/live_dispatch_tracking_page.dart';
 import '../widgets/app_shell.dart';
 
@@ -47,6 +48,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Pantallas a pantalla completa.
       GoRoute(path: '/scan', builder: (_, _) => const ScannerPage()),
       GoRoute(path: '/tracking', builder: (_, _) => const LiveDispatchTrackingPage()),
+      GoRoute(path: '/operaciones', builder: (_, _) => const OperationsHubPage()),
       GoRoute(
         path: '/assets/:id',
         builder: (_, state) => AssetDetailPage(assetId: state.pathParameters['id']!),

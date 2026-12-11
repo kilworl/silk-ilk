@@ -6,16 +6,41 @@ import {
   CalendarClock,
   CheckCircle2,
   Container,
+  Loader2,
+  PlusCircle,
   Recycle,
+  WifiOff,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import type { Role } from '@/domain/catalog';
 import { Card } from '../ui/card';
-import type { MaterialFefoStatus, SiteMaterialBatch } from './types';
+import type { MaterialFefoStatus, SiteMaterialBatch, TenantId, WorkFront } from './types';
+
+export interface CreateMaterialInput {
+  tenantId: TenantId;
+  code: string;
+  name: string;
+  container: string;
+  lot: string;
+  frontId: string;
+  frontName: string;
+  quantity: number;
+  unit: string;
+  manufacturedDate: string;
+  expiryDate: string;
+  reusableLeftover: boolean;
+}
 
 interface MaterialsExpiryPanelProps {
+  tenantId: TenantId;
+  userRole: Role;
+  fronts: WorkFront[];
   materials: SiteMaterialBatch[];
-  onReassignLeftover: (id: string) => void;
+  apiState?: 'loading' | 'live' | 'offline';
+  onReassignLeftover: (id: string) => Promise<void> | void;
+  onQuarantineMaterial?: (id: string) => Promise<void> | void;
+  onCreateMaterial?: (input: CreateMaterialInput) => Promise<void> | void;
 }
 
 const FEFO_META: Record<MaterialFefoStatus, { label: string; badge: string; rowBorder: string }> = {
@@ -41,9 +66,36 @@ const FEFO_META: Record<MaterialFefoStatus, { label: string; badge: string; rowB
   },
 };
 
-export function MaterialsExpiryPanel({ materials, onReassignLeftover }: MaterialsExpiryPanelProps) {
+export function MaterialsExpiryPanel({
+  tenantId,
+  userRole,
+  fronts,
+  materials,
+  apiState = 'live',
+  onReassignLeftover,
+  onQuarantineMaterial,
+  onCreateMaterial,
+}: MaterialsExpiryPanelProps) {
+  const canWrite = userRole !== 'cliente';
+
   const [filter, setFilter] = useState<'todos' | MaterialFefoStatus>('todos');
   const [transferredIds, setTransferredIds] = useState<string[]>([]);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [container, setContainer] = useState('Contenedor 1 · Obra');
+  const [lot, setLot] = useState('');
+  const [frontId, setFrontId] = useState(fronts[0]?.id ?? 'f-yara');
+  const [quantity, setQuantity] = useState('8');
+  const [unit, setUnit] = useState('gal');
+  const [manufacturedDate, setManufacturedDate] = useState('2026-01-15');
+  const [expiryDate, setExpiryDate] = useState('2026-06-30');
+
+  const effectiveFrontId = fronts.some((f) => f.id === frontId)
+    ? frontId
+    : (fronts[0]?.id ?? frontId);
 
   const sorted = useMemo(() => {
     return [...materials]
@@ -58,6 +110,41 @@ export function MaterialsExpiryPanel({ materials, onReassignLeftover }: Material
       sobrante: materials.filter((m) => m.reusableLeftover && m.status !== 'vencido').length,
     };
   }, [materials]);
+
+  const handleCreateSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canWrite || !onCreateMaterial) return;
+    if (!name.trim()) {
+      toast.error('Ingresa el nombre del material o sobrante.');
+      return;
+    }
+
+    const front = fronts.find((f) => f.id === effectiveFrontId) ?? fronts[0];
+    setSubmitting(true);
+    try {
+      await onCreateMaterial({
+        tenantId,
+        code:
+          code.trim() || `MAT-${tenantId.toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`,
+        name: name.trim(),
+        container: container.trim() || 'Contenedor Obra',
+        lot: lot.trim() || `LOT-${new Date().getFullYear()}-${Math.floor(10 + Math.random() * 89)}`,
+        frontId: front?.id ?? effectiveFrontId,
+        frontName: front?.name ?? 'Frente Mamonal',
+        quantity: Math.max(0, Number(quantity) || 1),
+        unit: unit.trim() || 'und',
+        manufacturedDate,
+        expiryDate,
+        reusableLeftover: true,
+      });
+      setCode('');
+      setName('');
+      setLot('');
+      setShowCreateForm(false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -106,31 +193,201 @@ export function MaterialsExpiryPanel({ materials, onReassignLeftover }: Material
       <Card
         title="Materiales de Obra, Contenedores y Control FEFO"
         action={
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1">
-            {(
-              [
-                ['todos', 'Todos'],
-                ['vencido', 'Vencidos'],
-                ['por_vencer', 'Por vencer'],
-                ['sobrante_reutilizable', 'Sobrantes'],
-              ] as const
-            ).map(([val, label]) => (
+          <div className="flex flex-wrap items-center gap-2">
+            {apiState === 'live' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/15">
+                <CheckCircle2 className="h-3 w-3" aria-hidden />
+                Neon Live
+              </span>
+            )}
+            {apiState === 'offline' && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-600/20">
+                <WifiOff className="h-3 w-3" aria-hidden />
+                Respaldo local
+              </span>
+            )}
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1">
+              {(
+                [
+                  ['todos', 'Todos'],
+                  ['vencido', 'Vencidos'],
+                  ['por_vencer', 'Por vencer'],
+                  ['sobrante_reutilizable', 'Sobrantes'],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setFilter(val)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                    filter === val
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {canWrite && onCreateMaterial ? (
               <button
-                key={val}
                 type="button"
-                onClick={() => setFilter(val)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                  filter === val
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
+                onClick={() => setShowCreateForm((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-500"
               >
-                {label}
+                <PlusCircle className="h-3.5 w-3.5" aria-hidden />
+                {showCreateForm ? 'Cerrar' : 'Nuevo lote'}
               </button>
-            ))}
+            ) : !canWrite ? (
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                Solo lectura · Cliente
+              </span>
+            ) : null}
           </div>
         }
       >
+        {showCreateForm && canWrite && onCreateMaterial && (
+          <form
+            onSubmit={handleCreateSubmit}
+            className="mb-5 rounded-2xl border border-blue-200/80 bg-blue-50/40 p-4"
+          >
+            <h3 className="text-sm font-semibold text-slate-900">
+              Registrar lote de material o sobrante de obra
+            </h3>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  Código (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="MAT-SIK-099"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  Material / Producto *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Ej. Pintura Epóxica Anticorrosiva Gris"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  Frente
+                </label>
+                <select
+                  value={effectiveFrontId}
+                  onChange={(e) => setFrontId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                >
+                  {fronts.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  Contenedor / Ubicación
+                </label>
+                <input
+                  type="text"
+                  value={container}
+                  onChange={(e) => setContainer(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">Lote</label>
+                <input
+                  type="text"
+                  value={lot}
+                  onChange={(e) => setLot(e.target.value)}
+                  placeholder="LOT-2604-A"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Cantidad
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Unidad
+                  </label>
+                  <input
+                    type="text"
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Fabricación
+                  </label>
+                  <input
+                    type="date"
+                    value={manufacturedDate}
+                    onChange={(e) => setManufacturedDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    Vencimiento
+                  </label>
+                  <input
+                    type="date"
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateForm(false)}
+                className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-60"
+              >
+                {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+                Guardar lote
+              </button>
+            </div>
+          </form>
+        )}
+
         {sorted.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500">
             Sin lotes registrados bajo este filtro FEFO.
@@ -139,7 +396,9 @@ export function MaterialsExpiryPanel({ materials, onReassignLeftover }: Material
           <div className="space-y-3">
             {sorted.map((batch) => {
               const meta = FEFO_META[batch.status];
-              const isTransferred = transferredIds.includes(batch.id);
+              const isTransferred =
+                transferredIds.includes(batch.id) ||
+                batch.container.includes('Traslado solicitado');
               return (
                 <div
                   key={batch.id}
@@ -197,45 +456,47 @@ export function MaterialsExpiryPanel({ materials, onReassignLeftover }: Material
                       </p>
                     </div>
 
-                    {batch.status === 'vencido' ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          toast.warning(
-                            `Lote ${batch.lot} bloqueado en cuarentena para disposición ambiental`,
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
-                      >
-                        <AlertOctagon className="h-3.5 w-3.5" aria-hidden />
-                        Cuarentena
-                      </button>
-                    ) : batch.reusableLeftover ? (
-                      <button
-                        type="button"
-                        disabled={isTransferred}
-                        onClick={() => {
-                          setTransferredIds((prev) => [...prev, batch.id]);
-                          onReassignLeftover(batch.id);
-                          toast.success(
-                            `Traslado interno FEFO solicitado para ${batch.code} (${batch.quantity} ${batch.unit})`,
-                          );
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:bg-emerald-100 disabled:text-emerald-800"
-                      >
-                        {isTransferred ? (
-                          <>
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-                            Traslado en cola
-                          </>
-                        ) : (
-                          <>
-                            <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden />
-                            Reasignar sobrante
-                          </>
-                        )}
-                      </button>
-                    ) : null}
+                    {canWrite &&
+                      (batch.status === 'vencido' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onQuarantineMaterial) {
+                              void onQuarantineMaterial(batch.id);
+                            } else {
+                              toast.warning(
+                                `Lote ${batch.lot} bloqueado en cuarentena para disposición ambiental`,
+                              );
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-rose-500"
+                        >
+                          <AlertOctagon className="h-3.5 w-3.5" aria-hidden />
+                          Cuarentena
+                        </button>
+                      ) : batch.reusableLeftover ? (
+                        <button
+                          type="button"
+                          disabled={isTransferred}
+                          onClick={() => {
+                            setTransferredIds((prev) => [...prev, batch.id]);
+                            void onReassignLeftover(batch.id);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:bg-emerald-100 disabled:text-emerald-800"
+                        >
+                          {isTransferred ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                              Traslado en cola
+                            </>
+                          ) : (
+                            <>
+                              <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden />
+                              Reasignar sobrante
+                            </>
+                          )}
+                        </button>
+                      ) : null)}
                   </div>
                 </div>
               );

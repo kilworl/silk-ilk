@@ -11,6 +11,7 @@ import '../../../../core/theme/silk_tokens.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/silk_card.dart';
 import '../../../assets/presentation/controllers/asset_providers.dart';
+import '../../../auth/domain/entities/user.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../movements/presentation/controllers/movement_providers.dart';
 import '../../domain/entities/dashboard_summary.dart';
@@ -121,6 +122,45 @@ class HomePage extends ConsumerWidget {
                   .fadeIn(delay: 90.ms, duration: 280.ms)
                   .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
               const SizedBox(height: 12),
+              SilkCard(
+                    key: const Key('home-operations'),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    onTap: () => context.push('/operaciones'),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF7C3AED).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(LucideIcons.layers, color: Color(0xFF7C3AED), size: 22),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Operaciones ILK',
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _operationsSubtitle(user?.role),
+                                style: const TextStyle(fontSize: 12, color: SilkColors.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(LucideIcons.chevronRight, size: 20, color: SilkColors.muted),
+                      ],
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(delay: 100.ms, duration: 280.ms)
+                  .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+              const SizedBox(height: 12),
               TextField(
                 key: const Key('home-search'),
                 textInputAction: TextInputAction.search,
@@ -161,6 +201,13 @@ class HomePage extends ConsumerWidget {
       ),
     );
   }
+
+  String _operationsSubtitle(Role? role) => switch (role) {
+    Role.admin || Role.bodega => 'Alquileres, compras con firma, materiales y actas',
+    Role.campo => 'Recepción de compras con firma, sobrantes y alertas',
+    Role.cliente => 'Avance de proyectos, actas y equipos en obra',
+    null => 'Alquileres, compras, materiales y proyectos',
+  };
 
   void _showAccountSheet(
     BuildContext context, {

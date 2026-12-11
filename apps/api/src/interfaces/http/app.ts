@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import type { ObjectStorage } from '../../application/ports/services.js';
 import type { UseCases } from '../../container.js';
 import { LiveTrackingStore } from '../../infrastructure/repositories/live-tracking-store.js';
+import { Phase1OperationsStore } from '../../infrastructure/repositories/phase1-operations-store.js';
 import { registerAuth } from './plugins/auth.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { assetRoutes } from './routes/assets.routes.js';
@@ -13,6 +14,7 @@ import { catalogRoutes } from './routes/catalog.routes.js';
 import { dashboardRoutes } from './routes/dashboard.routes.js';
 import { importRoutes } from './routes/import.routes.js';
 import { movementRoutes } from './routes/movements.routes.js';
+import { phase1Routes } from './routes/phase1.routes.js';
 import { trackingRoutes } from './routes/tracking.routes.js';
 import { localObjectRoutes, presignRoutes } from './routes/uploads.routes.js';
 
@@ -24,6 +26,7 @@ export interface HttpOptions {
   storage?: ObjectStorage;
   localUploads?: boolean;
   trackingStore?: LiveTrackingStore;
+  phase1Store?: Phase1OperationsStore;
 }
 
 /**
@@ -47,6 +50,7 @@ export const buildApp = async (
 
   const useCases = makeUseCases(app.jwt.sign.bind(app.jwt));
   const trackingStore = options.trackingStore ?? new LiveTrackingStore();
+  const phase1Store = options.phase1Store ?? new Phase1OperationsStore();
 
   app.get('/health', async () => ({ status: 'ok' }));
 
@@ -61,6 +65,7 @@ export const buildApp = async (
       await api.register(dashboardRoutes(useCases));
       await api.register(presignRoutes(useCases));
       await api.register(trackingRoutes(trackingStore), { prefix: '/tracking' });
+      await api.register(phase1Routes(phase1Store), { prefix: '/phase1' });
     },
     { prefix: '/api/v1' },
   );

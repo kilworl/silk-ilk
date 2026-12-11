@@ -63,6 +63,10 @@ export interface DirectPurchaseOrder {
   frontName: string;
   receiverName: string;
   etaLabel: string;
+  status?: 'abierta' | 'recibida' | 'cerrada';
+  signatureDataUrl?: string | null;
+  signatureHash?: string | null;
+  signedAt?: string | null;
   items: PurchaseChecklistItem[];
 }
 

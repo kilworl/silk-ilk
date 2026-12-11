@@ -16,6 +16,7 @@ import { DrizzleProjectRepository } from './infrastructure/repositories/drizzle-
 import { DrizzleUserProjectsRepository } from './infrastructure/repositories/drizzle-user-projects-repository.js';
 import { DrizzleUserRepository } from './infrastructure/repositories/drizzle-user-repository.js';
 import { LiveTrackingStore } from './infrastructure/repositories/live-tracking-store.js';
+import { Phase1OperationsStore } from './infrastructure/repositories/phase1-operations-store.js';
 import { BcryptPasswordHasher } from './infrastructure/security/bcrypt-password-hasher.js';
 import { SystemClock, UuidGenerator } from './infrastructure/security/system.js';
 import { createObjectStorage } from './infrastructure/storage/create-storage.js';
@@ -33,6 +34,7 @@ export const bootstrap = async (
   const { db, pool } = createDatabase(env.DATABASE_URL, options.poolSize);
   const storage = createObjectStorage(env);
   const trackingStore = new LiveTrackingStore(pool);
+  const phase1Store = new Phase1OperationsStore(pool);
 
   const app = await buildApp(
     (sign) =>
@@ -69,6 +71,7 @@ export const bootstrap = async (
       storage,
       localUploads: env.STORAGE_DRIVER === 'local',
       trackingStore,
+      phase1Store,
     },
   );
 
