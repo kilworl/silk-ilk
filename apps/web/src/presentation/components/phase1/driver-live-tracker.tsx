@@ -23,6 +23,7 @@ import {
   formatDispatchStatus,
   MAMONAL_DEFAULT_COORDS,
   normalizeSingleDispatch,
+  PURPOSE_META,
   type LiveTrackingDispatch,
 } from './live-tracking-types';
 import { SignaturePad } from './signature-pad';
@@ -401,10 +402,15 @@ export function DriverLiveTracker({ token }: DriverLiveTrackerProps) {
 
         <div className="mt-4 rounded-2xl bg-white/10 p-3.5 backdrop-blur">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-xs font-bold text-sky-300">{dispatch.code}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs font-bold text-sky-300">{dispatch.code}</span>
+              <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-white">
+                {PURPOSE_META[dispatch.purpose].emoji} {PURPOSE_META[dispatch.purpose].shortLabel}
+              </span>
+            </div>
             <span className="inline-flex items-center gap-1 text-xs text-slate-300">
               <Clock className="h-3.5 w-3.5" aria-hidden />
-              SLA Mamonal ≤ {dispatch.slaTargetMin} min
+              SLA ≤ {dispatch.slaTargetMin} min
             </span>
           </div>
           <p className="mt-1.5 text-sm font-semibold text-white">{dispatch.destination}</p>
@@ -421,6 +427,35 @@ export function DriverLiveTracker({ token }: DriverLiveTrackerProps) {
           )}
         </div>
       </header>
+
+      {/* Simple 3-step visual guide for first-time drivers */}
+      {!isDelivered && (
+        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 text-center text-[11px] font-semibold shadow-sm">
+          <div
+            className={`rounded-xl px-2 py-1.5 ${
+              watching ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
+            }`}
+          >
+            1. {watching ? 'GPS activo ✓' : 'Activa GPS'}
+          </div>
+          <div
+            className={`rounded-xl px-2 py-1.5 ${
+              dispatch.status.toLowerCase() === 'llegando'
+                ? 'bg-amber-50 text-amber-800'
+                : 'bg-slate-50 text-slate-500'
+            }`}
+          >
+            2. Avisa llegada
+          </div>
+          <div
+            className={`rounded-xl px-2 py-1.5 ${
+              showDeliveryForm ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-500'
+            }`}
+          >
+            3. Firma entrega
+          </div>
+        </div>
+      )}
 
       {/* Primary GPS Toggle CTA */}
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-lg shadow-slate-900/5">

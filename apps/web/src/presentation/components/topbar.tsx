@@ -1,4 +1,5 @@
 import { ROLE_LABEL, type User } from '@/domain/catalog';
+import { NotificationsBell } from './notifications-bell';
 import { RolePill } from './role-pill';
 
 const initials = (name: string) =>
@@ -24,6 +25,7 @@ export function Topbar({ user }: { user: User }) {
         </div>
       </div>
       <div className="flex items-center gap-2.5 md:gap-3">
+        <NotificationsBell />
         <RolePill role={user.role} />
         <div className="flex items-center gap-2">
           <div className="hidden text-right leading-tight md:block">

@@ -14,10 +14,11 @@ import '../../../assets/presentation/controllers/asset_providers.dart';
 import '../../../auth/domain/entities/user.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../movements/presentation/controllers/movement_providers.dart';
+import '../../../notifications/presentation/widgets/notifications_bell_button.dart';
 import '../../domain/entities/dashboard_summary.dart';
 import '../controllers/dashboard_providers.dart';
 
-/// Inicio: rol con WoltModalSheet, escaneo rápido, búsqueda, skeletonizer y micro-animaciones.
+/// Inicio limpio y guiado: notificaciones en vivo, acciones rápidas 2x2 y resumen operativo.
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
@@ -33,7 +34,7 @@ class HomePage extends ConsumerWidget {
         child: RefreshIndicator(
           onRefresh: () => ref.refresh(dashboardProvider.future),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
               Row(
                 children: [
@@ -45,13 +46,23 @@ class HomePage extends ConsumerWidget {
                       children: [
                         Text(
                           'Hola, ${user?.name.split(' ').first ?? ''}',
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
                         ),
-                        const Text('SILK · Gestión de Activos', style: TextStyle(color: SilkColors.muted)),
+                        const Text(
+                          'SILK · Gestión de Activos',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: SilkColors.muted),
+                        ),
                       ],
                     ),
                   ),
-                  if (user != null)
+                  const SizedBox(width: 8),
+                  const NotificationsBellButton(),
+                  if (user != null) ...[
+                    const SizedBox(width: 8),
                     _RoleLabel(
                       label: user.role.label,
                       onTap: () => _showAccountSheet(
@@ -62,105 +73,83 @@ class HomePage extends ConsumerWidget {
                         pendingSync: sync.pendingCount,
                       ),
                     ),
+                  ],
                 ],
-              ).animate().fadeIn(duration: 280.ms).slideY(begin: -0.06, end: 0, curve: Curves.easeOutCubic),
+              ).animate().fadeIn(duration: 260.ms).slideY(begin: -0.05, end: 0, curve: Curves.easeOutCubic),
               const SizedBox(height: 16),
               if (!online) ...[
                 const _OfflineBanner().animate().fadeIn(duration: 240.ms).slideY(begin: -0.08, end: 0),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
               ],
-              FilledButton.icon(
-                    key: const Key('home-scan'),
-                    onPressed: () => context.push('/scan'),
-                    icon: const Icon(LucideIcons.scanLine, size: 20),
-                    label: const Text('Escanear QR'),
-                  )
-                  .animate()
-                  .fadeIn(delay: 60.ms, duration: 280.ms)
-                  .scale(
-                    begin: const Offset(0.97, 0.97),
-                    end: const Offset(1, 1),
-                    curve: Curves.easeOutCubic,
-                  ),
+              const Text(
+                '¿Qué necesitas hacer hoy?',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: SilkColors.ink),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Toca una opción para empezar rápido.',
+                style: TextStyle(fontSize: 13, color: SilkColors.muted),
+              ),
               const SizedBox(height: 12),
-              SilkCard(
-                    key: const Key('home-tracking'),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    onTap: () => context.push('/tracking'),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: SilkColors.primary.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(LucideIcons.navigation, color: SilkColors.primary, size: 22),
-                        ),
-                        const SizedBox(width: 14),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Despachos en vivo',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Transmitir GPS y monitorear rutas a Mamonal',
-                                style: TextStyle(fontSize: 12, color: SilkColors.muted),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(LucideIcons.chevronRight, size: 20, color: SilkColors.muted),
-                      ],
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _QuickActionCard(
+                        key: const Key('home-scan'),
+                        icon: LucideIcons.scanLine,
+                        color: SilkColors.primary,
+                        title: 'Escanear QR',
+                        subtitle: 'Entrada o salida rápida',
+                        highlighted: true,
+                        onTap: () => context.push('/scan'),
+                      ),
                     ),
-                  )
-                  .animate()
-                  .fadeIn(delay: 90.ms, duration: 280.ms)
-                  .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
-              const SizedBox(height: 12),
-              SilkCard(
-                    key: const Key('home-operations'),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    onTap: () => context.push('/operaciones'),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF7C3AED).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(LucideIcons.layers, color: Color(0xFF7C3AED), size: 22),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Operaciones ILK',
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _operationsSubtitle(user?.role),
-                                style: const TextStyle(fontSize: 12, color: SilkColors.muted),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(LucideIcons.chevronRight, size: 20, color: SilkColors.muted),
-                      ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _QuickActionCard(
+                        key: const Key('home-tracking'),
+                        icon: LucideIcons.navigation,
+                        color: SilkColors.success,
+                        title: 'Despachos y GPS',
+                        subtitle: 'Comparte ruta en vivo',
+                        onTap: () => context.push('/tracking'),
+                      ),
                     ),
-                  )
-                  .animate()
-                  .fadeIn(delay: 100.ms, duration: 280.ms)
-                  .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
+                  ],
+                ),
+              ).animate().fadeIn(delay: 60.ms, duration: 260.ms).slideY(begin: 0.04, end: 0),
               const SizedBox(height: 12),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _QuickActionCard(
+                        key: const Key('home-operations'),
+                        icon: LucideIcons.layers,
+                        color: const Color(0xFF7C3AED),
+                        title: 'Operaciones ILK',
+                        subtitle: _operationsSubtitle(user?.role),
+                        onTap: () => context.push('/operaciones'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _QuickActionCard(
+                        key: const Key('home-assets'),
+                        icon: LucideIcons.boxes,
+                        color: SilkColors.orange,
+                        title: 'Inventario',
+                        subtitle: 'Ver equipos y estado',
+                        onTap: () => context.go('/assets'),
+                      ),
+                    ),
+                  ],
+                ),
+              ).animate().fadeIn(delay: 100.ms, duration: 260.ms).slideY(begin: 0.04, end: 0),
+              const SizedBox(height: 16),
               TextField(
                 key: const Key('home-search'),
                 textInputAction: TextInputAction.search,
@@ -172,8 +161,8 @@ class HomePage extends ConsumerWidget {
                   ref.read(inventoryFilterProvider.notifier).setSearch(text);
                   context.go('/assets');
                 },
-              ).animate().fadeIn(delay: 110.ms, duration: 280.ms),
-              const SizedBox(height: 16),
+              ).animate().fadeIn(delay: 130.ms, duration: 260.ms),
+              const SizedBox(height: 18),
               summary.when(
                 loading: () => Skeletonizer(
                   enabled: true,
@@ -203,10 +192,10 @@ class HomePage extends ConsumerWidget {
   }
 
   String _operationsSubtitle(Role? role) => switch (role) {
-    Role.admin || Role.bodega => 'Alquileres, compras con firma, materiales y actas',
-    Role.campo => 'Recepción de compras con firma, sobrantes y alertas',
-    Role.cliente => 'Avance de proyectos, actas y equipos en obra',
-    null => 'Alquileres, compras, materiales y proyectos',
+    Role.admin || Role.bodega => 'Compras, alquileres y actas',
+    Role.campo => 'Firmar compras y sobrantes',
+    Role.cliente => 'Avance y actas de obra',
+    null => 'Compras, alquileres y actas',
   };
 
   void _showAccountSheet(
@@ -295,6 +284,77 @@ class HomePage extends ConsumerWidget {
   }
 }
 
+class _QuickActionCard extends StatelessWidget {
+  const _QuickActionCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.highlighted = false,
+    super.key,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = highlighted ? SilkColors.primary : SilkColors.surface;
+    final titleColor = highlighted ? Colors.white : SilkColors.ink;
+    final subColor = highlighted ? Colors.white.withValues(alpha: 0.85) : SilkColors.muted;
+    final iconBg = highlighted ? Colors.white.withValues(alpha: 0.18) : color.withValues(alpha: 0.12);
+    final iconColor = highlighted ? Colors.white : color;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(20),
+        border: highlighted ? null : Border.all(color: SilkColors.border.withValues(alpha: 0.8)),
+        boxShadow: SilkTokens.softShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(14)),
+                  child: Icon(icon, color: iconColor, size: 22),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: titleColor),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: subColor, height: 1.25),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _RoleLabel extends StatelessWidget {
   const _RoleLabel({required this.label, required this.onTap});
 
@@ -308,7 +368,8 @@ class _RoleLabel extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(999),
@@ -318,10 +379,10 @@ class _RoleLabel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(LucideIcons.shieldCheck, size: 15, color: SilkColors.primary),
-            const SizedBox(width: 6),
-            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(width: 5),
+            Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(width: 2),
-            const Icon(LucideIcons.chevronDown, size: 16, color: SilkColors.muted),
+            const Icon(LucideIcons.chevronDown, size: 15, color: SilkColors.muted),
           ],
         ),
       ),

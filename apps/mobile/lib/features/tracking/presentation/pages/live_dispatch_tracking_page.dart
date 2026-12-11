@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -348,6 +349,8 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       children: [
+        _DriverGpsGuideCard(isBroadcasting: _streamingDispatchId != null, activeCode: _streamingDispatchCode),
+        const SizedBox(height: 12),
         if (_streamingDispatchId != null) ...[
           _LiveTransmissionBanner(
             code: _streamingDispatchCode ?? 'Despacho',
@@ -433,6 +436,79 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
           ],
         ],
       ],
+    );
+  }
+}
+
+class _DriverGpsGuideCard extends StatelessWidget {
+  const _DriverGpsGuideCard({required this.isBroadcasting, this.activeCode});
+
+  final bool isBroadcasting;
+  final String? activeCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = isBroadcasting ? SilkColors.success : SilkColors.primary;
+    return Container(
+      key: const Key('driver-gps-guide-card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accent.withValues(alpha: 0.32)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (isBroadcasting)
+                Container(
+                      width: 11,
+                      height: 11,
+                      decoration: const BoxDecoration(color: SilkColors.success, shape: BoxShape.circle),
+                    )
+                    .animate(onPlay: (controller) => controller.repeat(reverse: true))
+                    .scale(begin: const Offset(0.85, 0.85), end: const Offset(1.35, 1.35), duration: 850.ms)
+                    .fade(begin: 1.0, end: 0.45, duration: 850.ms)
+              else
+                Icon(LucideIcons.navigation, size: 17, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isBroadcasting
+                      ? 'Modo Conductor / GPS · EN VIVO${activeCode != null ? ' ($activeCode)' : ''}'
+                      : 'Modo Conductor / GPS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: isBroadcasting ? const Color(0xFF14532D) : SilkColors.ink,
+                  ),
+                ),
+              ),
+              if (isBroadcasting)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: SilkColors.success,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'EN VIVO',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Paso 1: Elige o crea tu envío · Paso 2: Toca Transmitir GPS · Paso 3: Marca Entregado al llegar',
+            style: TextStyle(fontSize: 12, color: SilkColors.ink, height: 1.35),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -581,9 +657,11 @@ class _DispatchCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Wrap(
-            spacing: 14,
+            spacing: 12,
             runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              _PurposePill(purpose: dispatch.purpose),
               _InfoChip(
                 icon: LucideIcons.user,
                 text:
@@ -780,11 +858,19 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
     (value: 'externo', label: 'Externo'),
   ];
 
+  static const _purposes = <({String value, String label, IconData icon})>[
+    (value: 'traslado', label: 'Traslado', icon: LucideIcons.truck),
+    (value: 'mantenimiento', label: 'Mantenimiento', icon: LucideIcons.wrench),
+    (value: 'compra', label: 'Compra', icon: LucideIcons.shoppingBag),
+    (value: 'entrega', label: 'Entrega', icon: LucideIcons.packageCheck),
+  ];
+
   final _formKey = GlobalKey<FormState>();
   final _projectController = TextEditingController();
   late final TextEditingController _driverController;
   final _itemsController = TextEditingController();
 
+  String _purpose = 'traslado';
   String _vehicle = 'camioneta';
   String _driverType = 'bodeguero';
   int _slaMinutes = 60;
@@ -818,6 +904,7 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
         driverName: _driverController.text,
         driverType: _driverType,
         vehicle: _vehicle,
+        purpose: _purpose,
         itemsSummary: _itemsController.text,
         slaMinutes: _slaMinutes,
       );
@@ -851,6 +938,30 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
               style: TextStyle(color: SilkColors.muted, fontSize: 13),
             ),
             const SizedBox(height: 16),
+            const Text('Motivo del viaje', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final item in _purposes)
+                  ChoiceChip(
+                    avatar: Icon(
+                      item.icon,
+                      size: 16,
+                      color: _purpose == item.value ? SilkColors.primary : SilkColors.muted,
+                    ),
+                    label: Text(
+                      item.label,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    selected: _purpose == item.value,
+                    onSelected: (_) => setState(() => _purpose = item.value),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _projectController,
               textInputAction: TextInputAction.next,
@@ -926,18 +1037,18 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
                   v == null || v.trim().isEmpty ? 'Describe los materiales o herramientas' : null,
             ),
             const SizedBox(height: 12),
-            Row(
+            const Text('Meta SLA:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                const Text('Meta SLA:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(width: 10),
-                for (final minutes in const [30, 45, 60, 90]) ...[
+                for (final minutes in const [30, 45, 60, 90])
                   ChoiceChip(
                     label: Text('$minutes min'),
                     selected: _slaMinutes == minutes,
                     onSelected: (_) => setState(() => _slaMinutes = minutes),
                   ),
-                  const SizedBox(width: 6),
-                ],
               ],
             ),
             if (_submitError != null) ...[
@@ -961,6 +1072,44 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
       ),
     );
   }
+}
+
+class _PurposePill extends StatelessWidget {
+  const _PurposePill({required this.purpose});
+
+  final String purpose;
+
+  @override
+  Widget build(BuildContext context) {
+    final visual = _purposeVisual(purpose);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: visual.color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(visual.icon, size: 12, color: visual.color),
+          const SizedBox(width: 4),
+          Text(
+            visual.label,
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: visual.color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+({String label, Color color, IconData icon}) _purposeVisual(String purpose) {
+  return switch (purpose.toLowerCase()) {
+    'mantenimiento' => (label: 'Mantenimiento', color: SilkColors.orange, icon: LucideIcons.wrench),
+    'compra' => (label: 'Compra', color: const Color(0xFF7C3AED), icon: LucideIcons.shoppingBag),
+    'entrega' => (label: 'Entrega', color: SilkColors.success, icon: LucideIcons.packageCheck),
+    _ => (label: 'Traslado', color: SilkColors.primary, icon: LucideIcons.truck),
+  };
 }
 
 ({String label, Color color, IconData icon}) _statusVisual(String status) {

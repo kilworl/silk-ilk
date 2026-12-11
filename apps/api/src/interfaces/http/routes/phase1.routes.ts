@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { NotFoundError } from '../../../domain/shared/errors.js';
+import type { NotificationsStore } from '../../../infrastructure/repositories/notifications-store.js';
 import type { Phase1OperationsStore } from '../../../infrastructure/repositories/phase1-operations-store.js';
 import { authenticate } from '../plugins/auth.js';
 
@@ -118,93 +119,199 @@ const CreateDocumentBody = z.object({
   notes: z.string().trim().max(2000).nullable().optional(),
 });
 
-export const phase1Routes = (store: Phase1OperationsStore) => async (app: FastifyInstance) => {
-  // Rentals
-  app.get('/rentals', { preHandler: authenticate }, async (request) => {
-    const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
-    return { rentals: await store.listRentals(tenantId) };
-  });
+export const phase1Routes =
+  (store: Phase1OperationsStore, notificationsStore?: NotificationsStore) =>
+  async (app: FastifyInstance) => {
+    // Rentals
+    app.get('/rentals', { preHandler: authenticate }, async (request) => {
+      const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
+      return { rentals: await store.listRentals(tenantId) };
+    });
 
-  app.post('/rentals', { preHandler: authenticate }, async (request, reply) => {
-    const query = TenantQuery.parse(request.query);
-    const body = CreateRentalBody.parse(request.body);
-    const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
-    const rental = await store.createRental({ ...body, tenantId });
-    return reply.status(201).send({ rental });
-  });
+    app.post('/rentals', { preHandler: authenticate }, async (request, reply) => {
+      const query = TenantQuery.parse(request.query);
+      const body = CreateRentalBody.parse(request.body);
+      const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
+      const rental = await store.createRental({ ...body, tenantId });
 
-  app.patch('/rentals/:id', { preHandler: authenticate }, async (request) => {
-    const { id } = IdParams.parse(request.params);
-    const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
-    const body = UpdateRentalBody.parse(request.body ?? {});
-    const rental = await store.updateRental(id, tenantId, body);
-    if (!rental) {
-      throw new NotFoundError('Alquiler no encontrado.');
-    }
-    return { rental };
-  });
+      if (notificationsStore) {
+        await notificationsStore.createNotification({
+          tenantId,
+          category: 'rentals',
+          severity: 'info',
+          title: '🏗️ Alquiler registrado',
+          message: `${rental.assetName} (${rental.ownershipType}) asignado a ${rental.projectName}.`,
+          targetRoles: ['admin', 'bodega', 'campo'],
+          actorName: request.user.name,
+          entityId: rental.id,
+        });
+      }
 
-  // Direct Purchases + Checklist + Signature
-  app.get('/purchases', { preHandler: authenticate }, async (request) => {
-    const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
-    return { purchases: await store.listPurchases(tenantId) };
-  });
+      return reply.status(201).send({ rental });
+    });
 
-  app.post('/purchases', { preHandler: authenticate }, async (request, reply) => {
-    const query = TenantQuery.parse(request.query);
-    const body = CreatePurchaseBody.parse(request.body);
-    const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
-    const purchase = await store.createPurchase({ ...body, tenantId });
-    return reply.status(201).send({ purchase });
-  });
+    app.patch('/rentals/:id', { preHandler: authenticate }, async (request) => {
+      const { id } = IdParams.parse(request.params);
+      const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
+      const body = UpdateRentalBody.parse(request.body ?? {});
+      const rental = await store.updateRental(id, tenantId, body);
+      if (!rental) {
+        throw new NotFoundError('Alquiler no encontrado.');
+      }
 
-  app.patch('/purchases/:id', { preHandler: authenticate }, async (request) => {
-    const { id } = IdParams.parse(request.params);
-    const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
-    const body = UpdatePurchaseBody.parse(request.body ?? {});
-    const purchase = await store.updatePurchase(id, tenantId, body);
-    if (!purchase) {
-      throw new NotFoundError('Orden de compra no encontrada.');
-    }
-    return { purchase };
-  });
+      if (notificationsStore) {
+        await notificationsStore.createNotification({
+          tenantId,
+          category: 'rentals',
+          severity: rental.status === 'devuelto' ? 'success' : 'info',
+          title: '🏗️ Alquiler actualizado',
+          message: `${rental.assetName} en ${rental.projectName} · estado: ${rental.status}.`,
+          targetRoles: ['admin', 'bodega', 'campo'],
+          actorName: request.user.name,
+          entityId: rental.id,
+        });
+      }
 
-  // Materials & Expiry
-  app.get('/materials', { preHandler: authenticate }, async (request) => {
-    const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
-    return { materials: await store.listMaterials(tenantId) };
-  });
+      return { rental };
+    });
 
-  app.post('/materials', { preHandler: authenticate }, async (request, reply) => {
-    const query = TenantQuery.parse(request.query);
-    const body = CreateMaterialBody.parse(request.body);
-    const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
-    const material = await store.createMaterial({ ...body, tenantId });
-    return reply.status(201).send({ material });
-  });
+    // Direct Purchases + Checklist + Signature
+    app.get('/purchases', { preHandler: authenticate }, async (request) => {
+      const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
+      return { purchases: await store.listPurchases(tenantId) };
+    });
 
-  app.patch('/materials/:id', { preHandler: authenticate }, async (request) => {
-    const { id } = IdParams.parse(request.params);
-    const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
-    const body = UpdateMaterialBody.parse(request.body ?? {});
-    const material = await store.updateMaterial(id, tenantId, body);
-    if (!material) {
-      throw new NotFoundError('Lote de material no encontrado.');
-    }
-    return { material };
-  });
+    app.post('/purchases', { preHandler: authenticate }, async (request, reply) => {
+      const query = TenantQuery.parse(request.query);
+      const body = CreatePurchaseBody.parse(request.body);
+      const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
+      const purchase = await store.createPurchase({ ...body, tenantId });
 
-  // Project Documents & Projection
-  app.get('/documents', { preHandler: authenticate }, async (request) => {
-    const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
-    return { documents: await store.listDocuments(tenantId) };
-  });
+      if (notificationsStore) {
+        const isClosed = purchase.status === 'cerrado';
+        await notificationsStore.createNotification({
+          tenantId,
+          category: 'purchases',
+          severity: isClosed ? 'success' : 'info',
+          title: isClosed ? '✅ Recibido completo y firmado' : '📦 Compra directa registrada',
+          message: `${purchase.code} · ${purchase.supplierName} para ${purchase.projectName} (${purchase.items.length} ítems).`,
+          targetRoles: isClosed
+            ? ['admin', 'bodega', 'campo', 'cliente']
+            : ['admin', 'bodega', 'campo'],
+          actorName: request.user.name,
+          entityId: purchase.id,
+        });
+      }
 
-  app.post('/documents', { preHandler: authenticate }, async (request, reply) => {
-    const query = TenantQuery.parse(request.query);
-    const body = CreateDocumentBody.parse(request.body);
-    const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
-    const document = await store.createDocument({ ...body, tenantId });
-    return reply.status(201).send({ document });
-  });
-};
+      return reply.status(201).send({ purchase });
+    });
+
+    app.patch('/purchases/:id', { preHandler: authenticate }, async (request) => {
+      const { id } = IdParams.parse(request.params);
+      const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
+      const body = UpdatePurchaseBody.parse(request.body ?? {});
+      const purchase = await store.updatePurchase(id, tenantId, body);
+      if (!purchase) {
+        throw new NotFoundError('Orden de compra no encontrada.');
+      }
+
+      if (notificationsStore) {
+        const isClosed = purchase.status === 'cerrado';
+        await notificationsStore.createNotification({
+          tenantId,
+          category: 'purchases',
+          severity: isClosed ? 'success' : 'info',
+          title: isClosed ? '✅ Recibido completo y firmado' : '📦 Checklist de compra actualizado',
+          message: `${purchase.code} · ${purchase.supplierName} en ${purchase.projectName} · estado: ${purchase.status}.`,
+          targetRoles: isClosed
+            ? ['admin', 'bodega', 'campo', 'cliente']
+            : ['admin', 'bodega', 'campo'],
+          actorName: request.user.name,
+          entityId: purchase.id,
+        });
+      }
+
+      return { purchase };
+    });
+
+    // Materials & Expiry
+    app.get('/materials', { preHandler: authenticate }, async (request) => {
+      const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
+      return { materials: await store.listMaterials(tenantId) };
+    });
+
+    app.post('/materials', { preHandler: authenticate }, async (request, reply) => {
+      const query = TenantQuery.parse(request.query);
+      const body = CreateMaterialBody.parse(request.body);
+      const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
+      const material = await store.createMaterial({ ...body, tenantId });
+
+      if (notificationsStore) {
+        await notificationsStore.createNotification({
+          tenantId,
+          category: 'materials',
+          severity: 'info',
+          title: '🧪 Material / sobrante registrado',
+          message: `${material.name} (${material.containerCode}) · ${material.remainingQuantity} ${material.unit} en ${material.projectName}.`,
+          targetRoles: ['admin', 'bodega', 'campo'],
+          actorName: request.user.name,
+          entityId: material.id,
+        });
+      }
+
+      return reply.status(201).send({ material });
+    });
+
+    app.patch('/materials/:id', { preHandler: authenticate }, async (request) => {
+      const { id } = IdParams.parse(request.params);
+      const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
+      const body = UpdateMaterialBody.parse(request.body ?? {});
+      const material = await store.updateMaterial(id, tenantId, body);
+      if (!material) {
+        throw new NotFoundError('Lote de material no encontrado.');
+      }
+
+      if (notificationsStore) {
+        await notificationsStore.createNotification({
+          tenantId,
+          category: 'materials',
+          severity: 'info',
+          title: '🧪 Material / sobrante actualizado',
+          message: `${material.name} (${material.containerCode}) · remanente: ${material.remainingQuantity} ${material.unit} en ${material.projectName}.`,
+          targetRoles: ['admin', 'bodega', 'campo'],
+          actorName: request.user.name,
+          entityId: material.id,
+        });
+      }
+
+      return { material };
+    });
+
+    // Project Documents & Projection
+    app.get('/documents', { preHandler: authenticate }, async (request) => {
+      const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
+      return { documents: await store.listDocuments(tenantId) };
+    });
+
+    app.post('/documents', { preHandler: authenticate }, async (request, reply) => {
+      const query = TenantQuery.parse(request.query);
+      const body = CreateDocumentBody.parse(request.body);
+      const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
+      const document = await store.createDocument({ ...body, tenantId });
+
+      if (notificationsStore) {
+        await notificationsStore.createNotification({
+          tenantId,
+          category: 'documents',
+          severity: 'info',
+          title: '📄 Nuevo documento de obra registrado',
+          message: `${document.title} (${document.docType}) en ${document.projectName}.`,
+          targetRoles: ['admin', 'bodega', 'campo', 'cliente'],
+          actorName: request.user.name,
+          entityId: document.id,
+        });
+      }
+
+      return reply.status(201).send({ document });
+    });
+  };

@@ -34,6 +34,58 @@ body {
   height: 100%;
 }
 
+/* Leaflet live fleet map markers & popups */
+@keyframes silk-pulse-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.silk-driver-pulse {
+  animation: silk-pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+.silk-leaflet-container .leaflet-popup-content-wrapper {
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  padding: 0;
+}
+
+.silk-leaflet-container .leaflet-popup-content {
+  margin: 12px 14px;
+  font-family: inherit;
+}
+
+.silk-leaflet-container .leaflet-popup-tip {
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.silk-leaflet-container .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.85) !important;
+  backdrop-filter: blur(4px);
+  border-top-left-radius: 8px;
+}
+
+/* Hide scrollbars cleanly on horizontal pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @media print {
   @page {
     margin: 10mm;

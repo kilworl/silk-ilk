@@ -10,6 +10,8 @@ export interface TrackingBreadcrumb {
   at: string;
 }
 
+export type DispatchPurpose = 'traslado' | 'mantenimiento' | 'compra' | 'entrega';
+
 export interface LiveDispatch {
   id: string;
   tenantId: string;
@@ -18,6 +20,7 @@ export interface LiveDispatch {
   driverName: string;
   driverType: string;
   vehicle: string;
+  purpose: DispatchPurpose;
   itemsSummary: string;
   status: string;
   slaMinutes: number;
@@ -33,12 +36,15 @@ export interface LiveDispatch {
   deliveredAt: string | null;
 }
 
+export type LiveDispatchRecord = LiveDispatch;
+
 export interface CreateLiveDispatchInput {
   tenantId?: string;
   projectName: string;
   driverName: string;
   driverType?: string;
   vehicle?: string;
+  purpose?: DispatchPurpose;
   itemsSummary: string;
   slaMinutes?: number;
   trackingToken?: string;
@@ -62,6 +68,7 @@ interface LiveDispatchRow {
   driver_name: string;
   driver_type: string;
   vehicle: string;
+  purpose: string | null;
   items_summary: string;
   status: string;
   sla_minutes: number;
@@ -88,6 +95,7 @@ CREATE TABLE IF NOT EXISTS live_dispatches (
   driver_name TEXT NOT NULL,
   driver_type TEXT NOT NULL DEFAULT 'bodeguero',
   vehicle TEXT NOT NULL DEFAULT 'camioneta',
+  purpose TEXT NOT NULL DEFAULT 'entrega',
   items_summary TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'en_camino',
   sla_minutes INTEGER NOT NULL DEFAULT 60,
@@ -103,6 +111,18 @@ CREATE TABLE IF NOT EXISTS live_dispatches (
   delivered_at TIMESTAMPTZ
 );
 `;
+
+const ALTER_TABLE_SQL = `
+ALTER TABLE live_dispatches
+ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'entrega';
+`;
+
+const normalizePurpose = (value: string | null | undefined): DispatchPurpose => {
+  if (value === 'traslado' || value === 'mantenimiento' || value === 'compra') {
+    return value;
+  }
+  return 'entrega';
+};
 
 const toIso = (value: Date | string | null | undefined): string | null => {
   if (value == null) return null;
@@ -132,6 +152,7 @@ const mapRow = (row: LiveDispatchRow): LiveDispatch => ({
   driverName: row.driver_name,
   driverType: row.driver_type,
   vehicle: row.vehicle,
+  purpose: normalizePurpose(row.purpose),
   itemsSummary: row.items_summary,
   status: row.status,
   slaMinutes: Number(row.sla_minutes),
@@ -158,6 +179,7 @@ export class LiveTrackingStore {
     if (!this.tableReady) {
       this.tableReady = this.pool
         .query(CREATE_TABLE_SQL)
+        .then(() => this.pool!.query(ALTER_TABLE_SQL))
         .then(() => undefined)
         .catch((err) => {
           this.tableReady = null;
@@ -186,6 +208,7 @@ export class LiveTrackingStore {
     const tenantId = input.tenantId ?? 'ilk';
     const driverType = input.driverType ?? 'bodeguero';
     const vehicle = input.vehicle ?? 'camioneta';
+    const purpose = normalizePurpose(input.purpose);
     const slaMinutes = input.slaMinutes ?? 60;
     const nowIso = new Date().toISOString();
 
@@ -198,6 +221,7 @@ export class LiveTrackingStore {
         driverName: input.driverName,
         driverType,
         vehicle,
+        purpose,
         itemsSummary: input.itemsSummary,
         status: 'en_camino',
         slaMinutes,
@@ -219,10 +243,10 @@ export class LiveTrackingStore {
     await this.ensureTable();
     const { rows } = await this.pool.query<LiveDispatchRow>(
       `INSERT INTO live_dispatches (
-        id, tenant_id, code, project_name, driver_name, driver_type, vehicle,
+        id, tenant_id, code, project_name, driver_name, driver_type, vehicle, purpose,
         items_summary, status, sla_minutes, tracking_token
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'en_camino', $9, $10)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'en_camino', $10, $11)
       RETURNING *`,
       [
         id,
@@ -232,6 +256,7 @@ export class LiveTrackingStore {
         input.driverName,
         driverType,
         vehicle,
+        purpose,
         input.itemsSummary,
         slaMinutes,
         trackingToken,

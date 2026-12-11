@@ -3,12 +3,191 @@ export const MAMONAL_DEFAULT_COORDS = {
   lng: -75.5008,
 } as const;
 
+export type DispatchPurpose = 'traslado' | 'mantenimiento' | 'compra' | 'entrega';
+
+export const PURPOSE_META: Record<
+  DispatchPurpose,
+  {
+    label: string;
+    shortLabel: string;
+    emoji: string;
+    badgeClass: string;
+    chipActiveClass: string;
+    description: string;
+  }
+> = {
+  traslado: {
+    label: 'Traslado de equipo',
+    shortLabel: 'Traslado',
+    emoji: '🚚',
+    badgeClass: 'bg-blue-50 text-blue-700 ring-1 ring-blue-600/20',
+    chipActiveClass: 'border-blue-600 bg-blue-600 text-white shadow-sm',
+    description: 'Mover herramientas o equipos entre bodega y frente',
+  },
+  mantenimiento: {
+    label: 'Mantenimiento',
+    shortLabel: 'Mantenimiento',
+    emoji: '🔧',
+    badgeClass: 'bg-amber-50 text-amber-800 ring-1 ring-amber-600/20',
+    chipActiveClass: 'border-amber-600 bg-amber-600 text-white shadow-sm',
+    description: 'Soporte técnico o taller en sitio',
+  },
+  compra: {
+    label: 'Compra / Recogida',
+    shortLabel: 'Compra',
+    emoji: '🛒',
+    badgeClass: 'bg-violet-50 text-violet-700 ring-1 ring-violet-600/20',
+    chipActiveClass: 'border-violet-600 bg-violet-600 text-white shadow-sm',
+    description: 'Recoger materiales en proveedor y llevar a obra',
+  },
+  entrega: {
+    label: 'Entrega directa',
+    shortLabel: 'Entrega',
+    emoji: '📦',
+    badgeClass: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20',
+    chipActiveClass: 'border-emerald-600 bg-emerald-600 text-white shadow-sm',
+    description: 'Entrega de pedido o remisión al supervisor',
+  },
+};
+
+export interface MamonalSite {
+  id: string;
+  code: string;
+  name: string;
+  zone: string;
+  lat: number;
+  lng: number;
+  kind: 'bodega' | 'frente';
+  supervisor?: string;
+}
+
+export const MAMONAL_SITES: readonly MamonalSite[] = [
+  {
+    id: 'bodega-ilk',
+    code: 'BOD',
+    name: 'Bodega Central ILK',
+    zone: 'Mamonal Km 4',
+    lat: 10.3545,
+    lng: -75.5092,
+    kind: 'bodega',
+    supervisor: 'Coordinación Bodega',
+  },
+  {
+    id: 'f-contecar',
+    code: 'MAM-09',
+    name: 'Contecar Muelle 3',
+    zone: 'Mamonal Km 2',
+    lat: 10.3698,
+    lng: -75.5174,
+    kind: 'frente',
+    supervisor: 'Ing. Mateo Vélez',
+  },
+  {
+    id: 'f-ajover',
+    code: 'MAM-08',
+    name: 'Ajover Planta Tanques',
+    zone: 'Mamonal Km 5',
+    lat: 10.3482,
+    lng: -75.5071,
+    kind: 'frente',
+    supervisor: 'Téc. Óscar Pérez',
+  },
+  {
+    id: 'f-artel',
+    code: 'MAM-04',
+    name: 'Artelcol Bodega Sur',
+    zone: 'Mamonal Km 6',
+    lat: 10.3418,
+    lng: -75.5055,
+    kind: 'frente',
+    supervisor: 'Téc. Jorge Salgado',
+  },
+  {
+    id: 'f-lami',
+    code: 'MAM-03',
+    name: 'Lamitech Línea 2',
+    zone: 'Mamonal Km 7',
+    lat: 10.3352,
+    lng: -75.5038,
+    kind: 'frente',
+    supervisor: 'Ing. Andrés Barrios',
+  },
+  {
+    id: 'f-esen',
+    code: 'MAM-05',
+    name: 'Esenttia Polipropileno',
+    zone: 'Mamonal Km 8',
+    lat: 10.3296,
+    lng: -75.5029,
+    kind: 'frente',
+    supervisor: 'Ing. Diana Correa',
+  },
+  {
+    id: 'f-orbia',
+    code: 'MAM-07',
+    name: 'Mexichem / Orbia',
+    zone: 'Mamonal Km 9',
+    lat: 10.3238,
+    lng: -75.5015,
+    kind: 'frente',
+    supervisor: 'Ing. Sofía Julio',
+  },
+  {
+    id: 'f-eco',
+    code: 'MAM-02',
+    name: 'Ecopetrol Refinería',
+    zone: 'Mamonal Km 10',
+    lat: 10.3182,
+    lng: -75.4998,
+    kind: 'frente',
+    supervisor: 'Ing. Laura Paternina',
+  },
+  {
+    id: 'f-yara',
+    code: 'MAM-01',
+    name: 'Yara Planta Urea',
+    zone: 'Mamonal Km 11',
+    lat: 10.3112,
+    lng: -75.4981,
+    kind: 'frente',
+    supervisor: 'Ing. Carlos Mendoza',
+  },
+  {
+    id: 'f-abocol',
+    code: 'MAM-10',
+    name: 'Abocol / Monómeros',
+    zone: 'Mamonal Km 11',
+    lat: 10.3084,
+    lng: -75.5019,
+    kind: 'frente',
+    supervisor: 'Ing. Valeria Gómez',
+  },
+  {
+    id: 'f-argos',
+    code: 'MAM-06',
+    name: 'Argos Terminal',
+    zone: 'Mamonal Km 12',
+    lat: 10.3016,
+    lng: -75.4968,
+    kind: 'frente',
+    supervisor: 'Ing. Felipe Morales',
+  },
+];
+
+export interface GpsBreadcrumb {
+  lat: number;
+  lng: number;
+  timestamp?: string | null;
+  speedKmh?: number | null;
+}
+
 export interface LiveTrackingDispatch {
   id: string;
   code: string;
   trackingToken: string;
   driverName: string;
   driverType: string;
+  purpose: DispatchPurpose;
   plate: string;
   vehicleType: string;
   origin: string;
@@ -28,6 +207,7 @@ export interface LiveTrackingDispatch {
   lastPingAt: string | null;
   receiverName: string | null;
   signatureHash: string | null;
+  breadcrumbs: GpsBreadcrumb[];
 }
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -47,6 +227,33 @@ const readNumber = (value: unknown): number | null => {
   return null;
 };
 
+export function normalizePurpose(raw: unknown): DispatchPurpose {
+  const value = (readString(raw) ?? '').toLowerCase();
+  if (value === 'mantenimiento' || value === 'maintenance') return 'mantenimiento';
+  if (value === 'compra' || value === 'purchase' || value === 'recogida') return 'compra';
+  if (value === 'entrega' || value === 'delivery') return 'entrega';
+  return 'traslado';
+}
+
+function normalizeBreadcrumbs(raw: unknown): GpsBreadcrumb[] {
+  if (!Array.isArray(raw)) return [];
+  const points: GpsBreadcrumb[] = [];
+  for (const item of raw) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const lat = readNumber(rec.lat) ?? readNumber(rec.latitude);
+    const lng = readNumber(rec.lng) ?? readNumber(rec.longitude);
+    if (lat === null || lng === null) continue;
+    points.push({
+      lat,
+      lng,
+      timestamp: readString(rec.timestamp) ?? readString(rec.recordedAt) ?? readString(rec.at),
+      speedKmh: readNumber(rec.speedKmh) ?? readNumber(rec.speed),
+    });
+  }
+  return points;
+}
+
 export function normalizeDispatch(raw: Record<string, unknown>): LiveTrackingDispatch {
   const token = readString(raw.trackingToken) ?? readString(raw.token) ?? '';
   const id = readString(raw.id) ?? token ?? `dsp-${Math.random().toString(36).slice(2, 8)}`;
@@ -61,6 +268,10 @@ export function normalizeDispatch(raw: Record<string, unknown>): LiveTrackingDis
   const vehicleLabel =
     readString(raw.vehicle) ?? readString(raw.plate) ?? readString(raw.vehiclePlate) ?? 'Camioneta';
 
+  const breadcrumbs = normalizeBreadcrumbs(
+    raw.breadcrumbs ?? raw.trail ?? raw.points ?? raw.locations ?? raw.history,
+  );
+
   return {
     id,
     code:
@@ -69,6 +280,7 @@ export function normalizeDispatch(raw: Record<string, unknown>): LiveTrackingDis
     trackingToken: token,
     driverName: readString(raw.driverName) ?? 'Conductor / Bodeguero',
     driverType,
+    purpose: normalizePurpose(raw.purpose ?? raw.missionType ?? raw.tripType),
     plate: vehicleLabel,
     vehicleType: readString(raw.vehicleType) ?? readString(raw.transport) ?? vehicleLabel,
     origin: readString(raw.origin) ?? readString(raw.originZone) ?? 'Bodega Central ILK · Mamonal',
@@ -91,6 +303,7 @@ export function normalizeDispatch(raw: Record<string, unknown>): LiveTrackingDis
     lastPingAt: readString(raw.lastPingAt) ?? readString(raw.lastLocationAt),
     receiverName: readString(raw.receiverName),
     signatureHash: readString(raw.signatureHash),
+    breadcrumbs,
   };
 }
 

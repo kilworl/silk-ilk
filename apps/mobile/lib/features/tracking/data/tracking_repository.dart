@@ -17,6 +17,7 @@ class LiveDispatch {
     required this.slaMinutes,
     required this.trackingToken,
     required this.createdAt,
+    this.purpose = 'traslado',
     this.lastLat,
     this.lastLng,
     this.lastPingAt,
@@ -30,6 +31,10 @@ class LiveDispatch {
       driverName: _asString(json['driverName'] ?? json['driver_name']),
       driverType: _asString(json['driverType'] ?? json['driver_type'], fallback: 'bodeguero'),
       vehicle: _asString(json['vehicle'] ?? json['vehicleType'] ?? json['vehicle_type']),
+      purpose: _asString(
+        json['purpose'] ?? json['dispatchPurpose'] ?? json['dispatch_purpose'],
+        fallback: 'traslado',
+      ),
       itemsSummary: _asString(json['itemsSummary'] ?? json['items_summary']),
       status: _asString(json['status'], fallback: 'en_ruta'),
       slaMinutes: _asInt(json['slaMinutes'] ?? json['sla_minutes']) ?? 60,
@@ -47,6 +52,7 @@ class LiveDispatch {
   final String driverName;
   final String driverType;
   final String vehicle;
+  final String purpose;
   final String itemsSummary;
   final String status;
   final int slaMinutes;
@@ -60,7 +66,13 @@ class LiveDispatch {
 
   bool get hasCoordinates => lastLat != null && lastLng != null;
 
-  LiveDispatch copyWith({String? status, double? lastLat, double? lastLng, DateTime? lastPingAt}) {
+  LiveDispatch copyWith({
+    String? status,
+    String? purpose,
+    double? lastLat,
+    double? lastLng,
+    DateTime? lastPingAt,
+  }) {
     return LiveDispatch(
       id: id,
       code: code,
@@ -68,6 +80,7 @@ class LiveDispatch {
       driverName: driverName,
       driverType: driverType,
       vehicle: vehicle,
+      purpose: purpose ?? this.purpose,
       itemsSummary: itemsSummary,
       status: status ?? this.status,
       slaMinutes: slaMinutes,
@@ -98,6 +111,7 @@ class TrackingRepository {
     required String vehicle,
     required String itemsSummary,
     String driverType = 'bodeguero',
+    String purpose = 'traslado',
     int slaMinutes = 60,
   }) async {
     final json = await _api.post('/tracking/dispatches', {
@@ -105,6 +119,7 @@ class TrackingRepository {
       'driverName': driverName.trim(),
       'driverType': driverType,
       'vehicle': vehicle.trim(),
+      'purpose': purpose,
       'itemsSummary': itemsSummary.trim(),
       'slaMinutes': slaMinutes,
     });

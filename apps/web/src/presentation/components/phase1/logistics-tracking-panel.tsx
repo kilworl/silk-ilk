@@ -7,29 +7,29 @@ import {
   Clock,
   Copy,
   ExternalLink,
-  Link2,
   Loader2,
   MapPin,
   MessageCircle,
-  Navigation,
-  PlusCircle,
+  Plus,
   Radio,
   RefreshCw,
   Truck,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Card } from '../ui/card';
+import { LiveFleetMap } from './live-fleet-map';
 import {
-  buildOsmEmbedUrl,
-  buildOsmOpenUrl,
   computeElapsedMinutes,
   formatDispatchStatus,
   formatRelativePing,
-  MAMONAL_DEFAULT_COORDS,
+  MAMONAL_SITES,
   normalizeDispatchList,
   normalizeSingleDispatch,
+  PURPOSE_META,
+  type DispatchPurpose,
   type LiveTrackingDispatch,
 } from './live-tracking-types';
 import {
@@ -47,15 +47,17 @@ interface LogisticsTrackingPanelProps {
 }
 
 const POLL_INTERVAL_MS = 5_000;
+const PURPOSE_LIST: DispatchPurpose[] = ['traslado', 'mantenimiento', 'compra', 'entrega'];
 
 function mapFallbackDispatches(items: DispatchOrder[]): LiveTrackingDispatch[] {
   const now = Date.now();
-  return items.map((d) => ({
+  return items.map((d, idx) => ({
     id: d.id,
     code: d.code,
     trackingToken: '',
     driverName: d.driverName,
     driverType: d.driverType,
+    purpose: idx % 2 === 0 ? 'traslado' : 'entrega',
     plate: d.plate,
     vehicleType: d.transport,
     origin: d.origin,
@@ -75,6 +77,11 @@ function mapFallbackDispatches(items: DispatchOrder[]): LiveTrackingDispatch[] {
     lastPingAt: null,
     receiverName: null,
     signatureHash: null,
+    breadcrumbs: [
+      { lat: 10.3545, lng: -75.5092 },
+      { lat: (10.3545 + d.lastLat) / 2, lng: (-75.5092 + d.lastLng) / 2 },
+      { lat: d.lastLat, lng: d.lastLng },
+    ],
   }));
 }
 
@@ -91,9 +98,11 @@ export function LogisticsTrackingPanel({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
-  // Create new live dispatch form state
+  // Collapsible modal/drawer for creating a new GPS dispatch
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [purpose, setPurpose] = useState<DispatchPurpose>('traslado');
   const [driverName, setDriverName] = useState('');
-  const [driverType, setDriverType] = useState<'externo' | 'bodeguero'>('externo');
+  const [driverType, setDriverType] = useState<'bodeguero' | 'externo'>('bodeguero');
   const [plate, setPlate] = useState('');
   const [destination, setDestination] = useState(
     fallbackDispatches[0]?.frontName ?? 'Yara Planta Urea · Mamonal Km 11',
@@ -179,7 +188,8 @@ export function LogisticsTrackingPanel({
 
   const buildWhatsAppUrl = (dispatch: LiveTrackingDispatch): string => {
     const url = buildShareUrl(dispatch.trackingToken);
-    const text = `Hola ${dispatch.driverName}, aquí tienes el enlace de GPS en vivo SILK para el despacho ${dispatch.code} hacia ${dispatch.destination}: ${url}`;
+    const purposeLabel = PURPOSE_META[dispatch.purpose].shortLabel;
+    const text = `Hola ${dispatch.driverName}, aquí tienes el enlace de GPS en vivo SILK (${purposeLabel} · ${dispatch.code}) hacia ${dispatch.destination}: ${url}`;
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   };
 
@@ -201,7 +211,7 @@ export function LogisticsTrackingPanel({
     const cleanDriver = driverName.trim();
     const cleanDestination = destination.trim();
     if (!cleanDriver || !cleanDestination) {
-      toast.error('Ingrese el nombre del conductor/bodeguero y el frente destino.');
+      toast.error('Ingrese el nombre del conductor/bodeguero y el destino.');
       return;
     }
 
@@ -214,8 +224,10 @@ export function LogisticsTrackingPanel({
           projectName: cleanDestination,
           driverName: cleanDriver,
           driverType,
+          purpose,
           vehicle: plate.trim().toUpperCase() || 'Camioneta ILK',
-          itemsSummary: itemsSummary.trim() || 'Despacho operativo hacia frente Mamonal',
+          itemsSummary:
+            itemsSummary.trim() || `${PURPOSE_META[purpose].label} hacia ${cleanDestination}`,
           slaMinutes,
         }),
       });
@@ -233,16 +245,19 @@ export function LogisticsTrackingPanel({
 
       const created = normalizeSingleDispatch(body);
       if (created) {
-        setLastCreated(created);
-        setSelectedId(created.id);
-        setLiveDispatches((prev) => [created, ...prev.filter((d) => d.id !== created.id)]);
+        const enriched: LiveTrackingDispatch = { ...created, purpose };
+        setLastCreated(enriched);
+        setSelectedId(enriched.id);
+        setLiveDispatches((prev) => [enriched, ...prev.filter((d) => d.id !== enriched.id)]);
         setApiState('live');
         setDriverName('');
         setPlate('');
         setItemsSummary('');
-        toast.success(`Despacho ${created.code} creado · enlace GPS listo para compartir`);
+        setShowCreateForm(false);
+        toast.success(`Envío ${enriched.code} creado · enlace GPS listo para compartir`);
       } else {
         toast.success('Despacho creado correctamente');
+        setShowCreateForm(false);
         void fetchDispatches(true);
       }
     } catch {
@@ -252,82 +267,342 @@ export function LogisticsTrackingPanel({
     }
   };
 
-  const mapLat = activeDispatch?.lastLat ?? MAMONAL_DEFAULT_COORDS.lat;
-  const mapLng = activeDispatch?.lastLng ?? MAMONAL_DEFAULT_COORDS.lng;
-  const mapHasRealFix =
-    activeDispatch !== null && activeDispatch.lastLat !== null && activeDispatch.lastLng !== null;
-
   return (
-    <div className="space-y-6">
-      {/* Top row: Live Dispatches & OpenStreetMap + New Live Dispatch Form */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        {/* Left: Live Dispatches + SLA Mamonal <= 60 min */}
-        <Card
-          title={
-            <span className="flex items-center gap-2">
-              <Clock className="h-5 w-5 text-blue-600" aria-hidden />
-              Despachos en Vivo · SLA Mamonal ≤ 60 min
-            </span>
-          }
-          action={
-            <div className="flex items-center gap-2">
-              {apiState === 'live' ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
-                  <Radio className="h-3 w-3 animate-pulse" aria-hidden />
-                  En vivo {lastSyncAt ? `· ${lastSyncAt}` : ''}
+    <div className="space-y-5">
+      {/* Compact Top Action Bar + 3-Step Beginner Guide */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900">Flota y GPS en Vivo · Mamonal</h2>
+            {apiState === 'live' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+                <Radio className="h-3 w-3 animate-pulse" aria-hidden />
+                En vivo {lastSyncAt ? `· ${lastSyncAt}` : ''}
+              </span>
+            ) : apiState === 'offline' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-600/20">
+                <WifiOff className="h-3 w-3" aria-hidden />
+                Modo respaldo
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                Sincronizando…
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-500">
+            <span className="font-semibold text-slate-700">1.</span> Crea el envío ·{' '}
+            <span className="font-semibold text-slate-700">2.</span> Comparte el enlace por WhatsApp
+            · <span className="font-semibold text-slate-700">3.</span> Sigue la ruta en tiempo real
+          </p>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void fetchDispatches(false)}
+            aria-label="Actualizar mapa y despachos"
+            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:bg-slate-50"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreateForm((prev) => !prev)}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/25 transition hover:bg-blue-500 sm:flex-initial"
+          >
+            {showCreateForm ? (
+              <>
+                <X className="h-4 w-4" aria-hidden />
+                Cerrar formulario
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" aria-hidden />
+                Nuevo envío / traslado GPS
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Newly Created Shareable Link Banner (1-click WhatsApp & Copy) */}
+      {lastCreated?.trackingToken && (
+        <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50/90 to-white p-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                  Enlace GPS listo
                 </span>
-              ) : apiState === 'offline' ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-600/20">
-                  <WifiOff className="h-3 w-3" aria-hidden />
-                  Modo respaldo
+                <span className="font-mono text-xs font-bold text-slate-800">
+                  {lastCreated.code}
                 </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-                  Sincronizando…
+                <span className="text-xs text-slate-600">
+                  {lastCreated.driverName} → {lastCreated.destination}
                 </span>
-              )}
+              </div>
+              <p className="mt-1 truncate font-mono text-[11px] text-slate-500">
+                {buildShareUrl(lastCreated.trackingToken)}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => void fetchDispatches(false)}
-                aria-label="Actualizar despachos"
-                className="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition hover:bg-slate-100"
+                onClick={() => void handleCopyUrl(lastCreated.trackingToken)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+                {copiedToken === lastCreated.trackingToken ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden />
+                )}
+                {copiedToken === lastCreated.trackingToken ? 'Copiado' : 'Copiar enlace'}
+              </button>
+              <a
+                href={buildWhatsAppUrl(lastCreated)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+              >
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden />
+                Enviar por WhatsApp
+              </a>
+              <button
+                type="button"
+                onClick={() => setLastCreated(null)}
+                aria-label="Ocultar aviso"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" aria-hidden />
               </button>
             </div>
-          }
-          className="xl:col-span-7"
-        >
-          {apiState === 'offline' && (
-            <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
-              <span>
-                El servicio de rastreo en vivo no respondió temporalmente. Mostrando vista de
-                respaldo; reintentando automáticamente cada 5 segundos.
+          </div>
+        </div>
+      )}
+
+      {/* Collapsible New Dispatch Form (clean & uncluttered) */}
+      {showCreateForm && (
+        <div className="rounded-2xl border border-blue-200/90 bg-white p-5 shadow-lg shadow-blue-900/5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Crear nuevo envío o traslado con GPS en vivo
+              </h3>
+              <p className="text-xs text-slate-500">
+                El conductor o bodeguero solo abre el enlace desde su celular, sin instalar app ni
+                iniciar sesión.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(false)}
+              aria-label="Cerrar"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+
+          <form onSubmit={(e) => void handleCreateDispatch(e)} className="space-y-4">
+            {/* Step 1: Purpose 1-click chips */}
+            <div>
+              <span className="text-xs font-semibold text-slate-700">
+                ¿Cuál es el motivo de la salida?
               </span>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {PURPOSE_LIST.map((key) => {
+                  const meta = PURPOSE_META[key];
+                  const active = purpose === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setPurpose(key)}
+                      className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                        active
+                          ? meta.chipActiveClass
+                          : 'border-slate-200 bg-slate-50/80 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span aria-hidden>{meta.emoji}</span>
+                      <span>{meta.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="text-xs font-semibold text-slate-700" htmlFor="live-driver-name">
+                  Conductor / Bodeguero
+                </label>
+                <input
+                  id="live-driver-name"
+                  type="text"
+                  required
+                  value={driverName}
+                  onChange={(e) => setDriverName(e.target.value)}
+                  placeholder="Ej. Héctor Padilla"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-700" htmlFor="live-plate">
+                  Placa y tipo
+                </label>
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    id="live-plate"
+                    type="text"
+                    value={plate}
+                    onChange={(e) => setPlate(e.target.value)}
+                    placeholder="WML-319"
+                    className="w-24 rounded-xl border border-slate-200 bg-white px-2.5 py-2 font-mono text-xs uppercase text-slate-900 focus:border-blue-500 focus:outline-none"
+                  />
+                  <select
+                    aria-label="Tipo de conductor"
+                    value={driverType}
+                    onChange={(e) => setDriverType(e.target.value as 'bodeguero' | 'externo')}
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
+                  >
+                    <option value="bodeguero">Bodeguero ILK</option>
+                    <option value="externo">Externo</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-700" htmlFor="live-destination">
+                  Frente / Destino
+                </label>
+                <input
+                  id="live-destination"
+                  type="text"
+                  list="mamonal-destinations"
+                  required
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  placeholder="Ej. Yara Planta Urea"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+                <datalist id="mamonal-destinations">
+                  {MAMONAL_SITES.map((s) => (
+                    <option key={s.id} value={`${s.name} · ${s.zone}`} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-700" htmlFor="live-sla">
+                  Meta SLA
+                </label>
+                <select
+                  id="live-sla"
+                  value={slaMinutes}
+                  onChange={(e) => setSlaMinutes(Number(e.target.value))}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
+                >
+                  <option value={45}>45 min</option>
+                  <option value={60}>60 min (Estándar Mamonal)</option>
+                  <option value={90}>90 min</option>
+                  <option value={120}>120 min</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label className="text-xs font-semibold text-slate-700" htmlFor="live-items">
+                  ¿Qué lleva o qué trabajo realiza? (Opcional)
+                </label>
+                <input
+                  id="live-items"
+                  type="text"
+                  value={itemsSummary}
+                  onChange={(e) => setItemsSummary(e.target.value)}
+                  placeholder="Ej. 2x Taladro magnético, 1x Kit LOTO, 4x Arnés"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={creating}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-500 disabled:opacity-50"
+              >
+                {creating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                ) : (
+                  <Plus className="h-4 w-4" aria-hidden />
+                )}
+                {creating ? 'Creando enlace…' : 'Crear y generar enlace GPS'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Main Split: Live Fleet Map (7 cols on desktop, top on mobile) + Active Dispatches List (5 cols) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <LiveFleetMap
+            dispatches={displayedDispatches}
+            selectedDispatchId={activeDispatch?.id ?? null}
+            onSelectDispatch={setSelectedId}
+            nowMs={nowMs}
+          />
+        </div>
+
+        <div className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm lg:col-span-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Truck className="h-4 w-4 text-blue-600" aria-hidden />
+              <h3 className="text-sm font-bold text-slate-900">
+                Recorridos activos ({displayedDispatches.length})
+              </h3>
+            </div>
+            <span className="text-[11px] font-medium text-slate-400">
+              Toca una tarjeta para enfocar
+            </span>
+          </div>
+
+          {apiState === 'offline' && (
+            <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 p-2.5 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
+              <span>Mostrando datos de respaldo. Reintentando conexión cada 5 s.</span>
             </div>
           )}
 
           {apiState === 'live' && displayedDispatches.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 px-6 py-10 text-center">
-              <Truck className="h-8 w-8 text-slate-400" aria-hidden />
+            <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
+              <MapPin className="h-8 w-8 text-slate-400" aria-hidden />
               <p className="mt-3 text-sm font-semibold text-slate-800">
-                Aún no hay despachos con GPS en vivo
+                Sin envíos activos ahora mismo
               </p>
-              <p className="mt-1 max-w-md text-xs text-slate-500">
-                Cree el primer despacho en el formulario de la derecha para generar un enlace móvil
-                y ver al conductor o bodeguero moviéndose en tiempo real en Mamonal.
+              <p className="mt-1 max-w-xs text-xs text-slate-500">
+                Presiona <strong>Nuevo envío / traslado GPS</strong> para crear un enlace móvil y
+                ver la ubicación en el mapa.
               </p>
+              <button
+                type="button"
+                onClick={() => setShowCreateForm(true)}
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-500"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+                Crear primer envío
+              </button>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="max-h-[430px] space-y-2.5 overflow-y-auto pr-0.5">
               {displayedDispatches.map((d) => {
                 const elapsedMin = computeElapsedMinutes(d, nowMs);
                 const remaining = d.slaTargetMin - elapsedMin;
                 const pct = Math.min(100, Math.round((elapsedMin / d.slaTargetMin) * 100));
                 const isDelivered = d.status.toLowerCase() === 'entregado';
-                const tone = isDelivered
+                const barTone = isDelivered
                   ? 'bg-emerald-500'
                   : remaining <= 10
                     ? 'bg-rose-500'
@@ -335,6 +610,7 @@ export function LogisticsTrackingPanel({
                       ? 'bg-amber-500'
                       : 'bg-emerald-500';
                 const statusInfo = formatDispatchStatus(d.status);
+                const purposeInfo = PURPOSE_META[d.purpose];
                 const isSelected = activeDispatch?.id === d.id;
                 const shareUrl = buildShareUrl(d.trackingToken);
 
@@ -350,35 +626,29 @@ export function LogisticsTrackingPanel({
                         setSelectedId(d.id);
                       }
                     }}
-                    className={`cursor-pointer rounded-2xl border p-4 transition ${
+                    className={`cursor-pointer rounded-2xl border p-3.5 transition ${
                       isSelected
                         ? 'border-blue-400 bg-blue-50/40 ring-1 ring-blue-500/20'
-                        : 'border-slate-200/80 bg-slate-50/60 hover:border-slate-300'
+                        : 'border-slate-200/80 bg-slate-50/50 hover:border-slate-300 hover:bg-white'
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono text-xs font-bold text-blue-700">{d.code}</span>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusInfo.badgeClass}`}
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${purposeInfo.badgeClass}`}
                         >
-                          {statusInfo.label}
+                          {purposeInfo.emoji} {purposeInfo.shortLabel}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
-                            d.driverType === 'externo'
-                              ? 'bg-violet-100 text-violet-700'
-                              : 'bg-blue-100 text-blue-700'
-                          }`}
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${statusInfo.badgeClass}`}
                         >
-                          {d.driverType === 'externo'
-                            ? 'Conductor externo'
-                            : 'Bodeguero / Flota ILK'}
+                          {statusInfo.label}
                         </span>
                       </div>
 
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
                           isDelivered
                             ? 'bg-emerald-100 text-emerald-700'
                             : remaining <= 10
@@ -388,41 +658,33 @@ export function LogisticsTrackingPanel({
                                 : 'bg-emerald-100 text-emerald-700'
                         }`}
                       >
-                        <Clock className="h-3.5 w-3.5" aria-hidden />
-                        {elapsedMin} / {d.slaTargetMin} min
+                        <Clock className="h-3 w-3" aria-hidden />
+                        {elapsedMin}/{d.slaTargetMin}m
                       </span>
                     </div>
 
-                    <p className="mt-2 text-sm font-semibold text-slate-900">
-                      {d.destination} ·{' '}
-                      <span className="font-normal text-slate-600">{d.itemsSummary}</span>
+                    <p className="mt-2 text-xs font-semibold text-slate-900">
+                      {d.driverName}{' '}
+                      <span className="font-mono font-normal text-slate-500">({d.plate})</span>
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Conductor: <strong>{d.driverName}</strong> ({d.plate}) · Último GPS:{' '}
-                      <strong className="text-slate-700">
-                        {formatRelativePing(d.lastPingAt, nowMs)}
-                      </strong>
-                      {d.lastSpeedKmh !== null ? ` · ${d.lastSpeedKmh} km/h` : ''}
+                    <p className="mt-0.5 truncate text-xs text-slate-600">
+                      Destino: <strong className="text-slate-800">{d.destination}</strong>
                     </p>
 
-                    <div className="mt-3">
-                      <div className="mb-1 flex justify-between text-[11px] text-slate-500">
-                        <span>
-                          {d.lastLat !== null && d.lastLng !== null
-                            ? `GPS: ${d.lastLat.toFixed(4)}, ${d.lastLng.toFixed(4)}`
-                            : 'Esperando primera señal GPS del conductor'}
-                        </span>
+                    <div className="mt-2.5">
+                      <div className="mb-1 flex justify-between text-[10.5px] text-slate-500">
+                        <span>{formatRelativePing(d.lastPingAt, nowMs)}</span>
                         <span className="font-semibold text-slate-700">
                           {isDelivered
                             ? 'Entregado'
                             : remaining > 0
-                              ? `${remaining} min de margen SLA`
+                              ? `${remaining} min restantes`
                               : 'SLA vencido'}
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                         <div
-                          className={`h-full rounded-full transition-all ${tone}`}
+                          className={`h-full rounded-full transition-all ${barTone}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -430,7 +692,7 @@ export function LogisticsTrackingPanel({
 
                     {d.trackingToken && (
                       <div
-                        className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-2.5"
+                        className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-slate-200/70 pt-2"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
@@ -443,7 +705,7 @@ export function LogisticsTrackingPanel({
                           ) : (
                             <Copy className="h-3 w-3" aria-hidden />
                           )}
-                          {copiedToken === d.trackingToken ? 'Copiado' : 'Copiar enlace'}
+                          {copiedToken === d.trackingToken ? 'Copiado' : 'Copiar link'}
                         </button>
                         <a
                           href={buildWhatsAppUrl(d)}
@@ -461,7 +723,7 @@ export function LogisticsTrackingPanel({
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                         >
                           <ExternalLink className="h-3 w-3" aria-hidden />
-                          Abrir GPS
+                          Abrir
                         </a>
                       </div>
                     )}
@@ -470,281 +732,34 @@ export function LogisticsTrackingPanel({
               })}
             </div>
           )}
-
-          {/* Live OpenStreetMap Iframe centered on selected dispatch */}
-          <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-900 px-3.5 py-2.5 text-white">
-              <div className="flex items-center gap-2 text-xs">
-                <MapPin className="h-4 w-4 text-emerald-400" aria-hidden />
-                <span className="font-semibold">
-                  {activeDispatch
-                    ? `${activeDispatch.code} · ${activeDispatch.driverName}`
-                    : 'Mapa Operativo Mamonal, Cartagena'}
-                </span>
-              </div>
-              <div className="flex items-center gap-3 text-[11px]">
-                <span className="font-mono text-emerald-300">
-                  {mapHasRealFix
-                    ? `${mapLat.toFixed(5)}, ${mapLng.toFixed(5)}`
-                    : `${MAMONAL_DEFAULT_COORDS.lat}, ${MAMONAL_DEFAULT_COORDS.lng} (Mamonal)`}
-                </span>
-                <a
-                  href={buildOsmOpenUrl(mapLat, mapLng)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-sky-300 hover:underline"
-                >
-                  OpenStreetMap
-                  <ExternalLink className="h-3 w-3" aria-hidden />
-                </a>
-              </div>
-            </div>
-            <iframe
-              title="Mapa en vivo de despacho Mamonal"
-              src={buildOsmEmbedUrl(mapLat, mapLng)}
-              className="h-72 w-full border-0"
-              loading="lazy"
-            />
-          </div>
-        </Card>
-
-        {/* Right: Create New Live GPS Dispatch Form + Shareable Link */}
-        <Card
-          title={
-            <span className="flex items-center gap-2">
-              <Link2 className="h-5 w-5 text-violet-600" aria-hidden />
-              Nuevo despacho con GPS en vivo
-            </span>
-          }
-          className="xl:col-span-5"
-        >
-          <p className="text-xs text-slate-500">
-            Genere un enlace temporal de rastreo GPS para bodegueros o conductores externos sin
-            instalar app ni iniciar sesión.
-          </p>
-
-          <form onSubmit={(e) => void handleCreateDispatch(e)} className="mt-3 space-y-3">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div>
-                <label
-                  className="text-[11px] font-semibold text-slate-600"
-                  htmlFor="live-driver-name"
-                >
-                  Conductor / Bodeguero
-                </label>
-                <input
-                  id="live-driver-name"
-                  type="text"
-                  required
-                  value={driverName}
-                  onChange={(e) => setDriverName(e.target.value)}
-                  placeholder="Ej. Héctor Padilla"
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-violet-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600" htmlFor="live-plate">
-                  Placa / Tipo
-                </label>
-                <div className="mt-1 flex gap-1.5">
-                  <input
-                    id="live-plate"
-                    type="text"
-                    value={plate}
-                    onChange={(e) => setPlate(e.target.value)}
-                    placeholder="WML-319"
-                    className="w-24 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs uppercase text-slate-800 focus:border-violet-500 focus:outline-none"
-                  />
-                  <select
-                    aria-label="Tipo de conductor"
-                    value={driverType}
-                    onChange={(e) => setDriverType(e.target.value as 'externo' | 'bodeguero')}
-                    className="flex-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700 focus:border-violet-500 focus:outline-none"
-                  >
-                    <option value="externo">Externo</option>
-                    <option value="bodeguero">Bodeguero ILK</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label
-                  className="text-[11px] font-semibold text-slate-600"
-                  htmlFor="live-destination"
-                >
-                  Frente destino (Mamonal)
-                </label>
-                <input
-                  id="live-destination"
-                  type="text"
-                  required
-                  value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  placeholder="Ej. Ecopetrol Refinería Km 10"
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-violet-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-slate-600" htmlFor="live-sla">
-                  Meta SLA
-                </label>
-                <select
-                  id="live-sla"
-                  value={slaMinutes}
-                  onChange={(e) => setSlaMinutes(Number(e.target.value))}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-violet-500 focus:outline-none"
-                >
-                  <option value={45}>45 min</option>
-                  <option value={60}>60 min (Mamonal)</option>
-                  <option value={90}>90 min</option>
-                  <option value={120}>120 min</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] font-semibold text-slate-600" htmlFor="live-items">
-                Detalle de herramientas / carga
-              </label>
-              <input
-                id="live-items"
-                type="text"
-                value={itemsSummary}
-                onChange={(e) => setItemsSummary(e.target.value)}
-                placeholder="Ej. 2x Taladro magnético, 1x Kit LOTO, 4x Arnés"
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-violet-500 focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={creating}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-violet-500 disabled:opacity-50"
-            >
-              {creating ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              ) : (
-                <PlusCircle className="h-4 w-4" aria-hidden />
-              )}
-              {creating ? 'Creando despacho…' : 'Crear despacho y generar enlace GPS'}
-            </button>
-          </form>
-
-          {/* Shareable Link Box for newly created or selected dispatch */}
-          {(lastCreated ?? activeDispatch)?.trackingToken && (
-            <div className="mt-4 rounded-2xl border border-violet-200/80 bg-gradient-to-br from-violet-50/70 to-white p-3.5">
-              {(() => {
-                const target = lastCreated ?? activeDispatch!;
-                const url = buildShareUrl(target.trackingToken);
-                const isCopied = copiedToken === target.trackingToken;
-                return (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-900">
-                        <Radio className="h-3.5 w-3.5 animate-pulse text-emerald-600" aria-hidden />
-                        Enlace GPS activo · {target.code}
-                      </span>
-                      <span className="text-[11px] text-slate-500">{target.plate}</span>
-                    </div>
-
-                    <div className="mt-2 flex items-center gap-1.5 rounded-xl border border-violet-200 bg-white px-2.5 py-1.5">
-                      <span className="flex-1 truncate font-mono text-[11px] text-slate-700">
-                        {url}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyUrl(target.trackingToken)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
-                      >
-                        {isCopied ? (
-                          <Check className="h-3 w-3" aria-hidden />
-                        ) : (
-                          <Copy className="h-3 w-3" aria-hidden />
-                        )}
-                        {isCopied ? 'Copiado' : 'Copiar'}
-                      </button>
-                    </div>
-
-                    <div className="mt-2.5 grid grid-cols-2 gap-2">
-                      <a
-                        href={buildWhatsAppUrl(target)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" aria-hidden />
-                        Enviar por WhatsApp
-                      </a>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                        Vista conductor
-                      </a>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-900 p-3 text-white">
-                      <div>
-                        <p className="text-[10px] uppercase text-slate-400">Coordenadas</p>
-                        <p className="mt-0.5 flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-400">
-                          <MapPin className="h-3 w-3 shrink-0" aria-hidden />
-                          {target.lastLat !== null && target.lastLng !== null
-                            ? `${target.lastLat.toFixed(4)}, ${target.lastLng.toFixed(4)}`
-                            : 'Sin ping'}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] uppercase text-slate-400">Velocidad</p>
-                        <p className="mt-0.5 flex items-center gap-1 font-mono text-xs font-semibold">
-                          <Navigation className="h-3 w-3 text-sky-400" aria-hidden />
-                          {target.lastSpeedKmh ?? 0} km/h
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] uppercase text-slate-400">Destino</p>
-                        <p className="mt-0.5 truncate text-xs font-semibold text-amber-300">
-                          {target.destination}
-                        </p>
-                      </div>
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-          )}
-        </Card>
+        </div>
       </div>
 
       {/* Bottom row: Thursday cutoff -> Monday dispatch planner */}
       <Card
         title={
-          <span className="flex items-center gap-2">
-            <CalendarCheck2 className="h-5 w-5 text-emerald-600" aria-hidden />
-            Planeador Semanal · Corte Jueves 16:00 → Despacho Lunes 06:30
+          <span className="flex items-center gap-2 text-sm">
+            <CalendarCheck2 className="h-4 w-4 text-emerald-600" aria-hidden />
+            Planeador Semanal · Corte Jueves 16:00 → Lunes 06:30
           </span>
         }
         action={
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+          <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-600/20 sm:inline-flex">
             <Truck className="h-3.5 w-3.5" aria-hidden />
-            Consolidación semanal Mamonal
+            Consolidación Mamonal
           </span>
         }
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-xs">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
                 <th className="pb-2.5 font-semibold">Solicitud</th>
                 <th className="pb-2.5 font-semibold">Frente</th>
-                <th className="pb-2.5 font-semibold">Registro / Corte Jue 16:00</th>
+                <th className="pb-2.5 font-semibold">Corte Jue 16:00</th>
                 <th className="pb-2.5 font-semibold">Carga</th>
-                <th className="pb-2.5 font-semibold">Transporte asignado</th>
-                <th className="pb-2.5 text-right font-semibold">Acción</th>
+                <th className="pb-2.5 font-semibold">Transporte</th>
+                <th className="pb-2.5 text-right font-semibold">Estado</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -799,9 +814,9 @@ export function LogisticsTrackingPanel({
                             `Excepción aprobada: ${item.code} incluido en despacho Lunes`,
                           );
                         }}
-                        className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-500"
+                        className="rounded-lg bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-blue-500"
                       >
-                        Aprobar excepción
+                        Aprobar Lunes
                       </button>
                     )}
                   </td>

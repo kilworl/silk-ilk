@@ -506,6 +506,11 @@ class _RentalsTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
+          _GuidedHintBanner(
+            text: canWrite
+                ? 'Paso 1: Revisa las horas · Paso 2: Usa Standby o toca Devolver'
+                : 'Consulta tiempos de alquiler y alertas activas en obra',
+          ),
           if (!canWrite)
             const _ReadOnlyBanner(
               text: 'Vista de consulta y alertas de sobreuso. Solo Admin y Bodega pueden devolver equipos.',
@@ -612,7 +617,10 @@ class _RentalCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _InfoPill(
                 icon: LucideIcons.timer,
@@ -620,9 +628,7 @@ class _RentalCard extends StatelessWidget {
                     '${elapsed.toStringAsFixed(1)} h'
                     '${rental.maxHours != null ? ' / ${rental.maxHours!.toStringAsFixed(0)} h' : ''}',
               ),
-              const SizedBox(width: 8),
               _InfoPill(icon: LucideIcons.banknote, text: '${_copFormat.format(rental.hourlyRate)}/h'),
-              const Spacer(),
               Text(
                 _copFormat.format(rental.effectiveCost),
                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: SilkColors.ink),
@@ -702,6 +708,7 @@ class _PurchasesTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
+          const _GuidedHintBanner(text: 'Paso 1: Marca lo recibido · Paso 2: Firma abajo · Paso 3: Guardar'),
           if (purchases.isEmpty)
             const _EmptyState(
               icon: LucideIcons.clipboardCheck,
@@ -766,13 +773,14 @@ class _PurchaseCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
             children: [
               _InfoPill(
                 icon: LucideIcons.listChecks,
                 text: '${order.completedItemsCount}/${order.items.length} ítems OK',
               ),
-              const SizedBox(width: 8),
               if (order.hasSignature)
                 const _InfoPill(icon: LucideIcons.badgeCheck, text: 'Firmada', color: SilkColors.success),
             ],
@@ -929,7 +937,10 @@ class _PurchaseReceptionSheetState extends ConsumerState<_PurchaseReceptionSheet
               '${widget.order.supplierName} · ${widget.order.projectName}',
               style: const TextStyle(fontSize: 13, color: SilkColors.muted),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
+            const _GuidedHintBanner(
+              text: 'Paso 1: Marca lo recibido · Paso 2: Firma abajo · Paso 3: Guardar',
+            ),
             const Text('Checklist de ítems', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             for (var i = 0; i < _items.length; i++) ...[
@@ -1053,6 +1064,9 @@ class _MaterialsTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
+          const _GuidedHintBanner(
+            text: 'Paso 1: Elige el lote · Paso 2: Ajusta el sobrante · Paso 3: Guardar',
+          ),
           Row(
             children: [
               Expanded(
@@ -1136,17 +1150,22 @@ class _MaterialCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              Text(
-                'Sobrante: ${batch.remainingQuantity.toStringAsFixed(1)} / '
-                '${batch.quantity.toStringAsFixed(1)} ${batch.unit}',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              Expanded(
+                child: Text(
+                  'Sobrante: ${batch.remainingQuantity.toStringAsFixed(1)} / '
+                  '${batch.quantity.toStringAsFixed(1)} ${batch.unit}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
               ),
-              const Spacer(),
-              if (batch.expiresAt != null)
+              if (batch.expiresAt != null) ...[
+                const SizedBox(width: 8),
                 Text(
                   'Vence ${DateFormat('d MMM yyyy', 'es').format(batch.expiresAt!.toLocal())}',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: statusColor),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -1264,7 +1283,11 @@ class _MaterialLeftoverSheetState extends ConsumerState<_MaterialLeftoverSheet> 
           const SizedBox(height: 14),
           Row(
             children: [
-              IconButton.filledTonal(onPressed: () => _step(-1), icon: const Icon(LucideIcons.minus)),
+              IconButton.filledTonal(
+                onPressed: () => _step(-1),
+                style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+                icon: const Icon(LucideIcons.minus),
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(
@@ -1275,7 +1298,11 @@ class _MaterialLeftoverSheetState extends ConsumerState<_MaterialLeftoverSheet> 
                 ),
               ),
               const SizedBox(width: 10),
-              IconButton.filledTonal(onPressed: () => _step(1), icon: const Icon(LucideIcons.plus)),
+              IconButton.filledTonal(
+                onPressed: () => _step(1),
+                style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+                icon: const Icon(LucideIcons.plus),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -1344,6 +1371,9 @@ class _DocumentsTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
+          const _GuidedHintBanner(
+            text: 'Consulta el avance del proyecto, plazo proyectado y actas oficiales',
+          ),
           if (isReadOnly)
             const _ReadOnlyBanner(
               text:
@@ -1495,6 +1525,37 @@ class _DocumentsTab extends StatelessWidget {
               ),
               const SizedBox(height: 12),
             ],
+        ],
+      ),
+    );
+  }
+}
+
+class _GuidedHintBanner extends StatelessWidget {
+  const _GuidedHintBanner({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: SilkColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: SilkColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(LucideIcons.sparkles, size: 15, color: SilkColors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: SilkColors.ink),
+            ),
+          ),
         ],
       ),
     );
