@@ -31,13 +31,18 @@ const _kAngleNames = [
 /// te indica literalmente hacia dónde moverte alrededor del objeto, vibra cuando
 /// llegas al siguiente ángulo (45°) y te deja previsualizar el modelo 360° al instante.
 class Guided360CameraPage extends ConsumerStatefulWidget {
-  const Guided360CameraPage({required this.assetId, required this.assetName, super.key});
+  const Guided360CameraPage({
+    required this.assetId,
+    required this.assetName,
+    super.key,
+  });
 
   final String assetId;
   final String assetName;
 
   @override
-  ConsumerState<Guided360CameraPage> createState() => _Guided360CameraPageState();
+  ConsumerState<Guided360CameraPage> createState() =>
+      _Guided360CameraPageState();
 }
 
 class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
@@ -102,7 +107,8 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
         if (mounted) {
           setState(() {
             _initializing = false;
-            _cameraError = 'No se encontró cámara disponible en este dispositivo.';
+            _cameraError =
+                'No se encontró cámara disponible en este dispositivo.';
           });
         }
         return;
@@ -130,7 +136,8 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
       if (mounted) {
         setState(() {
           _initializing = false;
-          _cameraError = 'No se pudo iniciar la cámara en vivo. Revisa los permisos de cámara.';
+          _cameraError =
+              'No se pudo iniciar la cámara en vivo. Revisa los permisos de cámara.';
         });
       }
     }
@@ -169,12 +176,16 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
     try {
       final file = await cam.takePicture();
       if (!mounted) return;
-      await ref.read(guided360Provider(widget.assetId).notifier).addPhotoPath(file.path);
+      await ref
+          .read(guided360Provider(widget.assetId).notifier)
+          .addPhotoPath(file.path);
       if (mounted) setState(_resetTurnTracker);
     } on Object {
       if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('No se pudo capturar la foto. Intenta de nuevo.')),
+          const SnackBar(
+            content: Text('No se pudo capturar la foto. Intenta de nuevo.'),
+          ),
         );
       }
     } finally {
@@ -185,7 +196,10 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
   void _openPreview(List<String> shots) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Inspection360ViewerPage(assetName: widget.assetName, localPaths: shots),
+        builder: (_) => Inspection360ViewerPage(
+          assetName: widget.assetName,
+          localPaths: shots,
+        ),
       ),
     );
   }
@@ -193,7 +207,8 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
   @override
   Widget build(BuildContext context) {
     ref.listen(guided360Provider(widget.assetId), (previous, next) {
-      if (previous?.phase != Guided360Phase.done && next.phase == Guided360Phase.done) {
+      if (previous?.phase != Guided360Phase.done &&
+          next.phase == Guided360Phase.done) {
         ref.invalidate(assetInspection360Provider(widget.assetId));
         if (Navigator.of(context).canPop()) Navigator.of(context).pop(true);
       }
@@ -207,7 +222,9 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
     final isFirst = stepIdx == 0;
     final angleReady = isFirst || completed || _turnedDeg >= _kReadyThreshold;
     final turnProgress = (_turnedDeg / _kStepDegrees).clamp(0.0, 1.0);
-    final angleLabel = stepIdx < _kAngleNames.length ? _kAngleNames[stepIdx] : 'Ángulo extra';
+    final angleLabel = stepIdx < _kAngleNames.length
+        ? _kAngleNames[stepIdx]
+        : 'Ángulo extra';
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -224,7 +241,10 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                 children: [
                   CircularProgressIndicator(color: Colors.white),
                   SizedBox(height: 12),
-                  Text('Iniciando cámara 360°…', style: TextStyle(color: Colors.white70)),
+                  Text(
+                    'Iniciando cámara 360°…',
+                    style: TextStyle(color: Colors.white70),
+                  ),
                 ],
               ),
             )
@@ -235,7 +255,11 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(LucideIcons.cameraOff, color: Colors.white70, size: 42),
+                    const Icon(
+                      LucideIcons.cameraOff,
+                      color: Colors.white70,
+                      size: 42,
+                    ),
                     const SizedBox(height: 12),
                     Text(
                       _cameraError ?? 'Cámara no disponible.',
@@ -254,7 +278,10 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
             ),
 
           // 2. Silueta fantasma semitransparente de la foto anterior (para alinear el tamaño y centro)
-          if (_showGhost && shots.isNotEmpty && _camera != null && _camera!.value.isInitialized)
+          if (_showGhost &&
+              shots.isNotEmpty &&
+              _camera != null &&
+              _camera!.value.isInitialized)
             IgnorePointer(
               child: Opacity(
                 opacity: 0.22,
@@ -272,7 +299,9 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
 
           // Destello breve al disparar
           if (_flashBlink)
-            IgnorePointer(child: Container(color: Colors.white.withValues(alpha: 0.35))),
+            IgnorePointer(
+              child: Container(color: Colors.white.withValues(alpha: 0.35)),
+            ),
 
           // 4. Barra superior + Guía direccional grande en vivo
           SafeArea(
@@ -295,7 +324,10 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.black.withValues(alpha: 0.65),
                               borderRadius: BorderRadius.circular(999),
@@ -318,7 +350,9 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                                       ? '¡8 de 8 listos! Toca Ver 360° o Guardar'
                                       : 'Foto ${stepIdx + 1} de $guided360TargetShots · $angleLabel',
                                   style: TextStyle(
-                                    color: completed ? const Color(0xFF4ADE80) : const Color(0xFF93C5FD),
+                                    color: completed
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFF93C5FD),
                                     fontWeight: FontWeight.w600,
                                     fontSize: 11.5,
                                   ),
@@ -348,12 +382,21 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                     // Guía direccional literal (impulsada por giroscopio)
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
-                        color: (angleReady ? const Color(0xFF15803D) : Colors.black).withValues(alpha: 0.78),
+                        color:
+                            (angleReady
+                                    ? const Color(0xFF15803D)
+                                    : Colors.black)
+                                .withValues(alpha: 0.78),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: angleReady ? const Color(0xFF4ADE80) : Colors.white24,
+                          color: angleReady
+                              ? const Color(0xFF4ADE80)
+                              : Colors.white24,
                           width: 1.5,
                         ),
                       ),
@@ -370,7 +413,9 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                                     : angleReady
                                     ? LucideIcons.circleCheck
                                     : LucideIcons.moveRight,
-                                color: angleReady ? const Color(0xFF86EFAC) : const Color(0xFF60A5FA),
+                                color: angleReady
+                                    ? const Color(0xFF86EFAC)
+                                    : const Color(0xFF60A5FA),
                                 size: 20,
                               ),
                               const SizedBox(width: 8),
@@ -402,7 +447,9 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                                 minHeight: 6,
                                 backgroundColor: Colors.white24,
                                 valueColor: AlwaysStoppedAnimation<Color>(
-                                  angleReady ? const Color(0xFF4ADE80) : const Color(0xFF3B82F6),
+                                  angleReady
+                                      ? const Color(0xFF4ADE80)
+                                      : const Color(0xFF3B82F6),
                                 ),
                               ),
                             ),
@@ -441,30 +488,50 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                       if (state.error != null) ...[
                         Container(
                           margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF991B1B).withValues(alpha: 0.92),
+                            color: const Color(
+                              0xFF991B1B,
+                            ).withValues(alpha: 0.92),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFFCA5A5).withValues(alpha: 0.4)),
+                            border: Border.all(
+                              color: const Color(
+                                0xFFFCA5A5,
+                              ).withValues(alpha: 0.4),
+                            ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(LucideIcons.circleAlert, color: Colors.white, size: 18),
+                              const Icon(
+                                LucideIcons.circleAlert,
+                                color: Colors.white,
+                                size: 18,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   state.error!,
-                                  style: const TextStyle(color: Colors.white, fontSize: 12.5),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12.5,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
                       ],
-                      if (state.phase == Guided360Phase.uploading && state.progress != null) ...[
+                      if (state.phase == Guided360Phase.uploading &&
+                          state.progress != null) ...[
                         Container(
                           margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: SilkColors.primary.withValues(alpha: 0.9),
                             borderRadius: BorderRadius.circular(999),
@@ -474,7 +541,10 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                             children: [
                               const SizedBox.square(
                                 dimension: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
                               ),
                               const SizedBox(width: 8),
                               Text(
@@ -498,7 +568,8 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                                 child: ListView.separated(
                                   scrollDirection: Axis.horizontal,
                                   itemCount: shots.length,
-                                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 8),
                                   itemBuilder: (_, i) => Stack(
                                     children: [
                                       ClipRRect(
@@ -515,10 +586,17 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                                         right: 2,
                                         bottom: 2,
                                         child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 4,
+                                            vertical: 1,
+                                          ),
                                           decoration: BoxDecoration(
-                                            color: Colors.black.withValues(alpha: 0.72),
-                                            borderRadius: BorderRadius.circular(5),
+                                            color: Colors.black.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              5,
+                                            ),
                                           ),
                                           child: Text(
                                             '${i + 1}',
@@ -540,14 +618,26 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                               OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: Colors.white,
-                                  side: const BorderSide(color: Color(0xFF60A5FA)),
-                                  backgroundColor: Colors.black.withValues(alpha: 0.55),
+                                  side: const BorderSide(
+                                    color: Color(0xFF60A5FA),
+                                  ),
+                                  backgroundColor: Colors.black.withValues(
+                                    alpha: 0.55,
+                                  ),
                                   minimumSize: const Size(98, 44),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
                                 ),
                                 onPressed: () => _openPreview(shots),
-                                icon: const Icon(LucideIcons.rotate3d, size: 16),
-                                label: const Text('Ver 360°', style: TextStyle(fontSize: 12)),
+                                icon: const Icon(
+                                  LucideIcons.rotate3d,
+                                  size: 16,
+                                ),
+                                label: const Text(
+                                  'Ver 360°',
+                                  style: TextStyle(fontSize: 12),
+                                ),
                               ),
                             ],
                           ],
@@ -576,7 +666,9 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
 
                           // Disparador principal (verde cuando ya giraste 45° a la posición ideal)
                           GestureDetector(
-                            onTap: (state.busy || _capturing || _camera == null) ? null : _shoot,
+                            onTap: (state.busy || _capturing || _camera == null)
+                                ? null
+                                : _shoot,
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 140),
                               width: 74,
@@ -585,7 +677,9 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: angleReady ? const Color(0xFF4ADE80) : Colors.white,
+                                  color: angleReady
+                                      ? const Color(0xFF4ADE80)
+                                      : Colors.white,
                                   width: 3.5,
                                 ),
                               ),
@@ -600,7 +694,9 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                                 ),
                                 child: Icon(
                                   LucideIcons.camera,
-                                  color: angleReady ? Colors.white : Colors.black87,
+                                  color: angleReady
+                                      ? Colors.white
+                                      : Colors.black87,
                                   size: 28,
                                 ),
                               ),
@@ -620,22 +716,36 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
                                             : const Color(0xFF22C55E),
                                         foregroundColor: Colors.white,
                                         minimumSize: const Size(86, 44),
-                                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
                                         shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(999),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
                                         ),
                                       ),
-                                      onPressed: state.canSave ? controller.save : null,
+                                      onPressed: state.canSave
+                                          ? controller.save
+                                          : null,
                                       child: Text(
-                                        state.error != null ? 'Reintentar' : 'Guardar',
-                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                        state.error != null
+                                            ? 'Reintentar'
+                                            : 'Guardar',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
                                       ),
                                     ),
                                   )
                                 : Center(
                                     child: Text(
                                       'Mín. $guided360MinShots',
-                                      style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                                      style: const TextStyle(
+                                        color: Colors.white54,
+                                        fontSize: 11.5,
+                                      ),
                                     ),
                                   ),
                           ),
@@ -654,7 +764,12 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
 }
 
 class _CircleIconBtn extends StatelessWidget {
-  const _CircleIconBtn({required this.icon, required this.tooltip, this.onTap, this.active = false});
+  const _CircleIconBtn({
+    required this.icon,
+    required this.tooltip,
+    this.onTap,
+    this.active = false,
+  });
 
   final IconData icon;
   final String tooltip;
@@ -672,7 +787,9 @@ class _CircleIconBtn extends StatelessWidget {
         height: 42,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: active ? SilkColors.primary : Colors.black.withValues(alpha: 0.6),
+          color: active
+              ? SilkColors.primary
+              : Colors.black.withValues(alpha: 0.6),
           border: Border.all(color: Colors.white24),
         ),
         child: Icon(icon, color: Colors.white, size: 19),
@@ -697,7 +814,9 @@ class _CornerFramePainter extends CustomPainter {
     const corner = 26.0;
 
     final paint = Paint()
-      ..color = ready ? const Color(0xFF4ADE80) : Colors.white.withValues(alpha: 0.78)
+      ..color = ready
+          ? const Color(0xFF4ADE80)
+          : Colors.white.withValues(alpha: 0.78)
       ..style = PaintingStyle.stroke
       ..strokeWidth = ready ? 3.5 : 2.5
       ..strokeCap = StrokeCap.round;
@@ -724,10 +843,14 @@ class _CornerFramePainter extends CustomPainter {
     canvas.drawCircle(
       Offset(size.width / 2, size.height * 0.45),
       3,
-      Paint()..color = (ready ? const Color(0xFF4ADE80) : Colors.white).withValues(alpha: 0.7),
+      Paint()
+        ..color = (ready ? const Color(0xFF4ADE80) : Colors.white).withValues(
+          alpha: 0.7,
+        ),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _CornerFramePainter oldDelegate) => oldDelegate.ready != ready;
+  bool shouldRepaint(covariant _CornerFramePainter oldDelegate) =>
+      oldDelegate.ready != ready;
 }

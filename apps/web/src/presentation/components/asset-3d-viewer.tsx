@@ -5,10 +5,7 @@ import { createElement, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { AssetType } from '@/domain/asset';
 import type { AssetModel3dView } from '@/domain/model-3d';
-import {
-  presignModel3dAction,
-  saveModel3dAction,
-} from '@/presentation/actions/model-3d-actions';
+import { presignModel3dAction, saveModel3dAction } from '@/presentation/actions/model-3d-actions';
 import { formatDateTime } from '@/presentation/components/format';
 import { Card } from '@/presentation/components/ui/card';
 
@@ -24,13 +21,7 @@ interface Props {
   initialModel: AssetModel3dView | null;
 }
 
-export function Asset3dViewer({
-  assetId,
-  assetName,
-  assetType,
-  canEdit,
-  initialModel,
-}: Props) {
+export function Asset3dViewer({ assetId, assetName, assetType, canEdit, initialModel }: Props) {
   const [model, setModel] = useState<AssetModel3dView | null>(initialModel);
   const [scriptReady, setScriptReady] = useState(false);
   const [autoRotate, setAutoRotate] = useState(true);
@@ -39,24 +30,26 @@ export function Asset3dViewer({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (customElements.get('model-viewer')) {
-      setScriptReady(true);
-      return;
+    let cancelled = false;
+
+    void customElements.whenDefined('model-viewer').then(() => {
+      if (!cancelled) setScriptReady(true);
+    });
+
+    if (
+      !customElements.get('model-viewer') &&
+      !document.querySelector<HTMLScriptElement>(`script[src="${MODEL_VIEWER_SCRIPT}"]`)
+    ) {
+      const script = document.createElement('script');
+      script.type = 'module';
+      script.src = MODEL_VIEWER_SCRIPT;
+      script.async = true;
+      document.head.appendChild(script);
     }
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${MODEL_VIEWER_SCRIPT}"]`,
-    );
-    if (existing) {
-      const onLoad = () => setScriptReady(true);
-      existing.addEventListener('load', onLoad);
-      return () => existing.removeEventListener('load', onLoad);
-    }
-    const script = document.createElement('script');
-    script.type = 'module';
-    script.src = MODEL_VIEWER_SCRIPT;
-    script.async = true;
-    script.onload = () => setScriptReady(true);
-    document.head.appendChild(script);
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const src = model?.url ?? `/models/${assetType}.glb`;
@@ -120,7 +113,9 @@ export function Asset3dViewer({
             onClick={() => setAutoRotate((v) => !v)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
           >
-            <RotateCw className={`h-3.5 w-3.5 ${autoRotate ? 'text-blue-600' : 'text-slate-400'}`} />
+            <RotateCw
+              className={`h-3.5 w-3.5 ${autoRotate ? 'text-blue-600' : 'text-slate-400'}`}
+            />
             {autoRotate ? 'Rotación activa' : 'Rotación pausada'}
           </button>
           {canEdit && (

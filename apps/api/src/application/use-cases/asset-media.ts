@@ -13,10 +13,7 @@ import type {
 import type { Actor, Clock, IdGenerator, ObjectStorage } from '../ports/services.js';
 import { authorize } from './authorize.js';
 
-const hydrate = async (
-  item: AssetMedia,
-  storage: ObjectStorage,
-): Promise<AssetMediaView> => ({
+const hydrate = async (item: AssetMedia, storage: ObjectStorage): Promise<AssetMediaView> => ({
   id: item.id,
   assetId: item.assetId,
   kind: item.kind,

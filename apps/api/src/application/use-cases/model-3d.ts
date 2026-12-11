@@ -1,18 +1,11 @@
 import type { AssetModel3d, AssetModel3dView } from '../../domain/asset/model-3d.js';
 import { assertModel3dKey } from '../../domain/asset/model-3d.js';
 import { NotFoundError } from '../../domain/shared/errors.js';
-import type {
-  AssetRepository,
-  Model3dRepository,
-  UserRepository,
-} from '../ports/repositories.js';
+import type { AssetRepository, Model3dRepository, UserRepository } from '../ports/repositories.js';
 import type { Actor, Clock, ObjectStorage } from '../ports/services.js';
 import { authorize } from './authorize.js';
 
-const hydrate = async (
-  model: AssetModel3d,
-  storage: ObjectStorage,
-): Promise<AssetModel3dView> => ({
+const hydrate = async (model: AssetModel3d, storage: ObjectStorage): Promise<AssetModel3dView> => ({
   assetId: model.assetId,
   objectKey: model.objectKey,
   url: await storage.signDownload(model.objectKey),

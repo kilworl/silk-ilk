@@ -38,7 +38,8 @@ class AssetMediaItem {
     contentType: json['contentType'] as String? ?? 'image/jpeg',
     caption: json['caption'] as String?,
     uploadedByName: json['uploadedByName'] as String? ?? 'Usuario',
-    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
+    createdAt:
+        DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
   );
 }
 
@@ -58,7 +59,8 @@ class AssetMediaRepository {
   Future<List<AssetMediaItem>> list(String assetId) async {
     try {
       final res = await _api.get('/assets/$assetId/media');
-      final raw = (res['items'] as List? ?? const []).cast<Map<String, dynamic>>();
+      final raw = (res['items'] as List? ?? const [])
+          .cast<Map<String, dynamic>>();
       return raw.map(AssetMediaItem.fromJson).toList();
     } on Failure {
       return const [];
@@ -102,9 +104,12 @@ class AssetMediaRepository {
     final saved = await _api.post('/assets/$assetId/media', {
       'objectKey': signed['key'] as String,
       'contentType': contentType,
-      if (caption != null && caption.trim().isNotEmpty) 'caption': caption.trim(),
+      if (caption != null && caption.trim().isNotEmpty)
+        'caption': caption.trim(),
     });
-    return AssetMediaItem.fromJson(Map<String, dynamic>.from(saved['item'] as Map));
+    return AssetMediaItem.fromJson(
+      Map<String, dynamic>.from(saved['item'] as Map),
+    );
   }
 
   Future<void> delete(String assetId, String mediaId) async {
@@ -116,6 +121,7 @@ final assetMediaRepositoryProvider = Provider<AssetMediaRepository>(
   (ref) => AssetMediaRepository(ref.watch(apiClientProvider)),
 );
 
-final assetMediaProvider = FutureProvider.autoDispose.family<List<AssetMediaItem>, String>(
-  (ref, assetId) => ref.watch(assetMediaRepositoryProvider).list(assetId),
-);
+final assetMediaProvider = FutureProvider.autoDispose
+    .family<List<AssetMediaItem>, String>(
+      (ref, assetId) => ref.watch(assetMediaRepositoryProvider).list(assetId),
+    );

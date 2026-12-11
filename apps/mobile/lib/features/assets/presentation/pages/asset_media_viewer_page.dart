@@ -35,7 +35,9 @@ class _AssetMediaViewerPageState extends State<AssetMediaViewerPage> {
 
   Future<void> _initVideo() async {
     try {
-      final controller = VideoPlayerController.networkUrl(Uri.parse(widget.item.url));
+      final controller = VideoPlayerController.networkUrl(
+        Uri.parse(widget.item.url),
+      );
       _video = controller;
       await controller.initialize();
       await controller.setLooping(true);
@@ -92,9 +94,7 @@ class _AssetMediaViewerPageState extends State<AssetMediaViewerPage> {
           ],
         ),
       ),
-      body: Center(
-        child: item.isVideo ? _buildVideo() : _buildPhoto(),
-      ),
+      body: Center(child: item.isVideo ? _buildVideo() : _buildPhoto()),
     );
   }
 
@@ -104,8 +104,9 @@ class _AssetMediaViewerPageState extends State<AssetMediaViewerPage> {
     child: Image.network(
       widget.item.url,
       fit: BoxFit.contain,
-      loadingBuilder: (_, child, progress) =>
-          progress == null ? child : const CircularProgressIndicator(color: Colors.white),
+      loadingBuilder: (_, child, progress) => progress == null
+          ? child
+          : const CircularProgressIndicator(color: Colors.white),
       errorBuilder: (_, _, _) => const Padding(
         padding: EdgeInsets.all(24),
         child: Text(
@@ -120,7 +121,10 @@ class _AssetMediaViewerPageState extends State<AssetMediaViewerPage> {
     if (_videoError != null) {
       return Padding(
         padding: const EdgeInsets.all(24),
-        child: Text(_videoError!, style: const TextStyle(color: Colors.white70)),
+        child: Text(
+          _videoError!,
+          style: const TextStyle(color: Colors.white70),
+        ),
       );
     }
     final c = _video;
@@ -135,7 +139,9 @@ class _AssetMediaViewerPageState extends State<AssetMediaViewerPage> {
             child: GestureDetector(
               onTap: _togglePlay,
               child: AspectRatio(
-                aspectRatio: c.value.aspectRatio > 0 ? c.value.aspectRatio : 16 / 9,
+                aspectRatio: c.value.aspectRatio > 0
+                    ? c.value.aspectRatio
+                    : 16 / 9,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -147,7 +153,11 @@ class _AssetMediaViewerPageState extends State<AssetMediaViewerPage> {
                           color: Colors.black.withValues(alpha: 0.6),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(LucideIcons.play, color: Colors.white, size: 32),
+                        child: const Icon(
+                          LucideIcons.play,
+                          color: Colors.white,
+                          size: 32,
+                        ),
                       ),
                   ],
                 ),

@@ -1,8 +1,4 @@
-import {
-  assertVideoSize,
-  buildVideoKey,
-  isVideoContentType,
-} from '../../domain/asset/media.js';
+import { assertVideoSize, buildVideoKey, isVideoContentType } from '../../domain/asset/media.js';
 import {
   assertModel3dSize,
   buildModel3dKey,
@@ -48,7 +44,9 @@ export class PresignUploadUseCase {
       });
     }
     if (!isPhotoContentType(input.contentType)) {
-      throw new ValidationError('Solo se aceptan fotos (JPEG, PNG, WebP) o videos (MP4, MOV, WebM).');
+      throw new ValidationError(
+        'Solo se aceptan fotos (JPEG, PNG, WebP) o videos (MP4, MOV, WebM).',
+      );
     }
     assertPhotoSize(input.byteSize);
     const key = buildObjectKey(actor.id, this.ids.next(), input.contentType as PhotoContentType);

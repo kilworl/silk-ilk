@@ -3,6 +3,7 @@ import jwt from '@fastify/jwt';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import type { ObjectStorage } from '../../application/ports/services.js';
 import type { UseCases } from '../../container.js';
+import { LiveTrackingStore } from '../../infrastructure/repositories/live-tracking-store.js';
 import { registerAuth } from './plugins/auth.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { assetRoutes } from './routes/assets.routes.js';
@@ -12,6 +13,7 @@ import { catalogRoutes } from './routes/catalog.routes.js';
 import { dashboardRoutes } from './routes/dashboard.routes.js';
 import { importRoutes } from './routes/import.routes.js';
 import { movementRoutes } from './routes/movements.routes.js';
+import { trackingRoutes } from './routes/tracking.routes.js';
 import { localObjectRoutes, presignRoutes } from './routes/uploads.routes.js';
 
 export interface HttpOptions {
@@ -21,6 +23,7 @@ export interface HttpOptions {
   logger?: FastifyServerOptions['logger'];
   storage?: ObjectStorage;
   localUploads?: boolean;
+  trackingStore?: LiveTrackingStore;
 }
 
 /**
@@ -43,6 +46,7 @@ export const buildApp = async (
   registerErrorHandler(app);
 
   const useCases = makeUseCases(app.jwt.sign.bind(app.jwt));
+  const trackingStore = options.trackingStore ?? new LiveTrackingStore();
 
   app.get('/health', async () => ({ status: 'ok' }));
 
@@ -56,6 +60,7 @@ export const buildApp = async (
       await api.register(catalogRoutes(useCases));
       await api.register(dashboardRoutes(useCases));
       await api.register(presignRoutes(useCases));
+      await api.register(trackingRoutes(trackingStore), { prefix: '/tracking' });
     },
     { prefix: '/api/v1' },
   );

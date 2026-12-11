@@ -51,32 +51,40 @@ void main() {
   });
 
   group('Guided360Controller', () {
-    test('si la cámara falla queda en estado de error y se puede reintentar', () async {
-      when(() => capture.takePhoto()).thenThrow(const UnexpectedFailure('Sin cámara'));
-      final c = container();
-      final ctrl = c.read(guided360Provider('a1').notifier);
+    test(
+      'si la cámara falla queda en estado de error y se puede reintentar',
+      () async {
+        when(
+          () => capture.takePhoto(),
+        ).thenThrow(const UnexpectedFailure('Sin cámara'));
+        final c = container();
+        final ctrl = c.read(guided360Provider('a1').notifier);
 
-      await ctrl.takePhoto();
-      var s = c.read(guided360Provider('a1'));
-      expect(s.phase, Guided360Phase.idle);
-      expect(s.error, 'Sin cámara');
+        await ctrl.takePhoto();
+        var s = c.read(guided360Provider('a1'));
+        expect(s.phase, Guided360Phase.idle);
+        expect(s.error, 'Sin cámara');
 
-      final photo = newPhoto();
-      when(() => capture.takePhoto()).thenAnswer((_) async => photo);
-      await ctrl.takePhoto();
-      s = c.read(guided360Provider('a1'));
-      expect(s.error, isNull);
-      expect(s.shots, [photo]);
-    });
+        final photo = newPhoto();
+        when(() => capture.takePhoto()).thenAnswer((_) async => photo);
+        await ctrl.takePhoto();
+        s = c.read(guided360Provider('a1'));
+        expect(s.error, isNull);
+        expect(s.shots, [photo]);
+      },
+    );
 
-    test('una excepción inesperada de la cámara nunca deja la pantalla ocupada', () async {
-      when(() => capture.takePhoto()).thenThrow(StateError('boom'));
-      final c = container();
-      await c.read(guided360Provider('a1').notifier).takePhoto();
-      final s = c.read(guided360Provider('a1'));
-      expect(s.busy, isFalse);
-      expect(s.error, isNotNull);
-    });
+    test(
+      'una excepción inesperada de la cámara nunca deja la pantalla ocupada',
+      () async {
+        when(() => capture.takePhoto()).thenThrow(StateError('boom'));
+        final c = container();
+        await c.read(guided360Provider('a1').notifier).takePhoto();
+        final s = c.read(guided360Provider('a1'));
+        expect(s.busy, isFalse);
+        expect(s.error, isNotNull);
+      },
+    );
 
     test('cancelar la cámara no agrega foto ni error', () async {
       when(() => capture.takePhoto()).thenAnswer((_) async => null);
@@ -98,87 +106,114 @@ void main() {
       expect(c.read(guided360Provider('a1')).shots, [lost]);
     });
 
-    test('restaura el borrador guardado al reabrir (ignora fotos que ya no existen)', () async {
-      final ok = newPhoto();
-      await store.put('draft:a1', '["$ok","/no/existe.jpg"]');
-      final c = container();
-      expect(c.read(guided360Provider('a1')).shots, [ok]);
-    });
+    test(
+      'restaura el borrador guardado al reabrir (ignora fotos que ya no existen)',
+      () async {
+        final ok = newPhoto();
+        await store.put('draft:a1', '["$ok","/no/existe.jpg"]');
+        final c = container();
+        expect(c.read(guided360Provider('a1')).shots, [ok]);
+      },
+    );
 
-    test('si guardar falla conserva las fotos y reintenta; al terminar limpia el borrador', () async {
-      var calls = 0;
-      when(() => inspection.save(any(), any(), onProgress: any(named: 'onProgress'))).thenAnswer((_) async {
-        if (++calls == 1) throw const NetworkFailure();
-      });
-      final photos = [for (var i = 0; i < 4; i++) newPhoto()];
-      var i = 0;
-      when(() => capture.takePhoto()).thenAnswer((_) async => photos[i++]);
-      final c = container();
-      final ctrl = c.read(guided360Provider('a1').notifier);
-      for (var k = 0; k < 4; k++) {
-        await ctrl.takePhoto();
-      }
-      expect(c.read(guided360Provider('a1')).canSave, isTrue);
+    test(
+      'si guardar falla conserva las fotos y reintenta; al terminar limpia el borrador',
+      () async {
+        var calls = 0;
+        when(
+          () => inspection.save(
+            any(),
+            any(),
+            onProgress: any(named: 'onProgress'),
+          ),
+        ).thenAnswer((_) async {
+          if (++calls == 1) throw const NetworkFailure();
+        });
+        final photos = [for (var i = 0; i < 4; i++) newPhoto()];
+        var i = 0;
+        when(() => capture.takePhoto()).thenAnswer((_) async => photos[i++]);
+        final c = container();
+        final ctrl = c.read(guided360Provider('a1').notifier);
+        for (var k = 0; k < 4; k++) {
+          await ctrl.takePhoto();
+        }
+        expect(c.read(guided360Provider('a1')).canSave, isTrue);
 
-      await ctrl.save();
-      var s = c.read(guided360Provider('a1'));
-      expect(s.phase, Guided360Phase.idle);
-      expect(s.error, 'Sin conexión con el servidor.');
-      expect(s.shots, photos);
+        await ctrl.save();
+        var s = c.read(guided360Provider('a1'));
+        expect(s.phase, Guided360Phase.idle);
+        expect(s.error, 'Sin conexión con el servidor.');
+        expect(s.shots, photos);
 
-      await ctrl.save();
-      s = c.read(guided360Provider('a1'));
-      expect(s.phase, Guided360Phase.done);
-      expect(s.shots, isEmpty);
-      expect(store.get('draft:a1'), isNull);
-    });
+        await ctrl.save();
+        s = c.read(guided360Provider('a1'));
+        expect(s.phase, Guided360Phase.done);
+        expect(s.shots, isEmpty);
+        expect(store.get('draft:a1'), isNull);
+      },
+    );
   });
 
   group('Guided360Body', () {
-    Future<void> pump(WidgetTester tester, {required VoidCallback onClose}) => tester.pumpWidget(
-      ProviderScope(
-        retry: (_, _) => null,
-        overrides: [
-          photoCaptureProvider.overrideWithValue(capture),
-          inspection360RepositoryProvider.overrideWithValue(inspection),
-          guided360StoreProvider.overrideWithValue(store),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.light(),
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: Guided360Body(assetId: 'a1', assetName: 'Taladro', onSaved: () {}, onClose: onClose),
+    Future<void> pump(WidgetTester tester, {required VoidCallback onClose}) =>
+        tester.pumpWidget(
+          ProviderScope(
+            retry: (_, _) => null,
+            overrides: [
+              photoCaptureProvider.overrideWithValue(capture),
+              inspection360RepositoryProvider.overrideWithValue(inspection),
+              guided360StoreProvider.overrideWithValue(store),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: Guided360Body(
+                    assetId: 'a1',
+                    assetName: 'Taladro',
+                    onSaved: () {},
+                    onClose: onClose,
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+
+    testWidgets(
+      'muestra el error de la cámara, mantiene el botón activo y hay botón de cerrar',
+      (tester) async {
+        when(
+          () => capture.takePhoto(),
+        ).thenThrow(const UnexpectedFailure('Dale permiso de cámara.'));
+        var closed = false;
+        await pump(tester, onClose: () => closed = true);
+        expect(find.text('Captura 360° guiada'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('guided360-shot')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(find.text('Dale permiso de cámara.'), findsOneWidget);
+        final button = tester.widget<FilledButton>(
+          find.byKey(const Key('guided360-shot')),
+        );
+        expect(button.onPressed, isNotNull);
+
+        await tester.tap(find.byKey(const Key('guided360-close')));
+        expect(closed, isTrue);
+      },
     );
 
-    testWidgets('muestra el error de la cámara, mantiene el botón activo y hay botón de cerrar', (
+    testWidgets('con 4 fotos y error de red ofrece Reintentar guardado', (
       tester,
     ) async {
-      when(() => capture.takePhoto()).thenThrow(const UnexpectedFailure('Dale permiso de cámara.'));
-      var closed = false;
-      await pump(tester, onClose: () => closed = true);
-      expect(find.text('Captura 360° guiada'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('guided360-shot')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-
-      expect(find.text('Dale permiso de cámara.'), findsOneWidget);
-      final button = tester.widget<FilledButton>(find.byKey(const Key('guided360-shot')));
-      expect(button.onPressed, isNotNull);
-
-      await tester.tap(find.byKey(const Key('guided360-close')));
-      expect(closed, isTrue);
-    });
-
-    testWidgets('con 4 fotos y error de red ofrece Reintentar guardado', (tester) async {
       final photos = [for (var i = 0; i < 4; i++) newPhoto()];
       await store.put('draft:a1', '[${photos.map((p) => '"$p"').join(',')}]');
-      when(() => inspection.save(any(), any(), onProgress: any(named: 'onProgress')))
-          .thenThrow(const NetworkFailure());
+      when(
+        () =>
+            inspection.save(any(), any(), onProgress: any(named: 'onProgress')),
+      ).thenThrow(const NetworkFailure());
       await pump(tester, onClose: () {});
 
       await tester.ensureVisible(find.byKey(const Key('guided360-save')));
@@ -190,37 +225,44 @@ void main() {
       expect(find.textContaining('Reintentar guardado'), findsOneWidget);
     });
 
-    testWidgets('showGuided360Sheet abre el modal nativo con AppTheme.light sin fallos de layout', (tester) async {
-      final photo = newPhoto();
-      when(() => capture.takePhoto()).thenAnswer((_) async => photo);
-      await tester.pumpWidget(
-        ProviderScope(
-          retry: (_, _) => null,
-          overrides: [
-            photoCaptureProvider.overrideWithValue(capture),
-            inspection360RepositoryProvider.overrideWithValue(inspection),
-            guided360StoreProvider.overrideWithValue(store),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.light(),
-            home: Scaffold(
-              body: Builder(
-                builder: (ctx) => ElevatedButton(
-                  onPressed: () => showGuided360Sheet(ctx, assetId: 'a1', assetName: 'Taladro'),
-                  child: const Text('Abrir 360'),
+    testWidgets(
+      'showGuided360Sheet abre el modal nativo con AppTheme.light sin fallos de layout',
+      (tester) async {
+        final photo = newPhoto();
+        when(() => capture.takePhoto()).thenAnswer((_) async => photo);
+        await tester.pumpWidget(
+          ProviderScope(
+            retry: (_, _) => null,
+            overrides: [
+              photoCaptureProvider.overrideWithValue(capture),
+              inspection360RepositoryProvider.overrideWithValue(inspection),
+              guided360StoreProvider.overrideWithValue(store),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              home: Scaffold(
+                body: Builder(
+                  builder: (ctx) => ElevatedButton(
+                    onPressed: () => showGuided360Sheet(
+                      ctx,
+                      assetId: 'a1',
+                      assetName: 'Taladro',
+                    ),
+                    child: const Text('Abrir 360'),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.tap(find.text('Abrir 360'));
-      await tester.pumpAndSettle();
-      expect(find.text('Captura 360° guiada'), findsOneWidget);
+        );
+        await tester.tap(find.text('Abrir 360'));
+        await tester.pumpAndSettle();
+        expect(find.text('Captura 360° guiada'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('guided360-shot')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('guided360-undo')), findsOneWidget);
-    });
+        await tester.tap(find.byKey(const Key('guided360-shot')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('guided360-undo')), findsOneWidget);
+      },
+    );
   });
 }

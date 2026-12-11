@@ -15,6 +15,7 @@ import { DrizzleMovementTypeRepository } from './infrastructure/repositories/dri
 import { DrizzleProjectRepository } from './infrastructure/repositories/drizzle-project-repository.js';
 import { DrizzleUserProjectsRepository } from './infrastructure/repositories/drizzle-user-projects-repository.js';
 import { DrizzleUserRepository } from './infrastructure/repositories/drizzle-user-repository.js';
+import { LiveTrackingStore } from './infrastructure/repositories/live-tracking-store.js';
 import { BcryptPasswordHasher } from './infrastructure/security/bcrypt-password-hasher.js';
 import { SystemClock, UuidGenerator } from './infrastructure/security/system.js';
 import { createObjectStorage } from './infrastructure/storage/create-storage.js';
@@ -31,6 +32,7 @@ export const bootstrap = async (
 ): Promise<{ app: FastifyInstance; close: () => Promise<void> }> => {
   const { db, pool } = createDatabase(env.DATABASE_URL, options.poolSize);
   const storage = createObjectStorage(env);
+  const trackingStore = new LiveTrackingStore(pool);
 
   const app = await buildApp(
     (sign) =>
@@ -66,6 +68,7 @@ export const bootstrap = async (
       logger: options.logger ?? true,
       storage,
       localUploads: env.STORAGE_DRIVER === 'local',
+      trackingStore,
     },
   );
 

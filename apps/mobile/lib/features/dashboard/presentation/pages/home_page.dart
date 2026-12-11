@@ -35,37 +35,49 @@ class HomePage extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
               Row(
-                children: [
-                  const SilkLogo(size: 40),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Hola, ${user?.name.split(' ').first ?? ''}',
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                    children: [
+                      const SilkLogo(size: 40),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Hola, ${user?.name.split(' ').first ?? ''}',
+                              style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const Text(
+                              'SILK · Gestión de Activos',
+                              style: TextStyle(color: SilkColors.muted),
+                            ),
+                          ],
                         ),
-                        const Text('SILK · Gestión de Activos', style: TextStyle(color: SilkColors.muted)),
-                      ],
-                    ),
-                  ),
-                  if (user != null)
-                    _RoleLabel(
-                      label: user.role.label,
-                      onTap: () => _showAccountSheet(
-                        context,
-                        name: user.name,
-                        roleLabel: user.role.label,
-                        online: online,
-                        pendingSync: sync.pendingCount,
                       ),
-                    ),
-                ],
-              ).animate().fadeIn(duration: 280.ms).slideY(begin: -0.06, end: 0, curve: Curves.easeOutCubic),
+                      if (user != null)
+                        _RoleLabel(
+                          label: user.role.label,
+                          onTap: () => _showAccountSheet(
+                            context,
+                            name: user.name,
+                            roleLabel: user.role.label,
+                            online: online,
+                            pendingSync: sync.pendingCount,
+                          ),
+                        ),
+                    ],
+                  )
+                  .animate()
+                  .fadeIn(duration: 280.ms)
+                  .slideY(begin: -0.06, end: 0, curve: Curves.easeOutCubic),
               const SizedBox(height: 16),
               if (!online) ...[
-                const _OfflineBanner().animate().fadeIn(duration: 240.ms).slideY(begin: -0.08, end: 0),
+                const _OfflineBanner()
+                    .animate()
+                    .fadeIn(duration: 240.ms)
+                    .slideY(begin: -0.08, end: 0),
                 const SizedBox(height: 12),
               ],
               FilledButton.icon(
@@ -81,6 +93,62 @@ class HomePage extends ConsumerWidget {
                     end: const Offset(1, 1),
                     curve: Curves.easeOutCubic,
                   ),
+              const SizedBox(height: 12),
+              SilkCard(
+                    key: const Key('home-tracking'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    onTap: () => context.push('/tracking'),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: SilkColors.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            LucideIcons.navigation,
+                            color: SilkColors.primary,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Despachos en vivo',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Transmitir GPS y monitorear rutas a Mamonal',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: SilkColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          LucideIcons.chevronRight,
+                          size: 20,
+                          color: SilkColors.muted,
+                        ),
+                      ],
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(delay: 90.ms, duration: 280.ms)
+                  .slideY(begin: 0.05, end: 0, curve: Curves.easeOutCubic),
               const SizedBox(height: 12),
               TextField(
                 key: const Key('home-search'),
@@ -113,8 +181,11 @@ class HomePage extends ConsumerWidget {
                     pendingSync: 0,
                   ),
                 ),
-                error: (e, _) => SilkCard(child: Text('No se pudieron cargar los indicadores: $e')),
-                data: (s) => _Summary(summary: s, pendingSync: sync.pendingCount),
+                error: (e, _) => SilkCard(
+                  child: Text('No se pudieron cargar los indicadores: $e'),
+                ),
+                data: (s) =>
+                    _Summary(summary: s, pendingSync: sync.pendingCount),
               ),
             ],
           ),
@@ -135,75 +206,107 @@ class HomePage extends ConsumerWidget {
       useSafeArea: true,
       showDragHandle: true,
       backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (sheetContext) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    const SilkLogo(size: 44),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                          Text(
-                            'Rol activo: $roleLabel',
-                            style: const TextStyle(color: SilkColors.muted, fontSize: 13),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: (online ? SilkColors.success : SilkColors.warning).withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        online ? 'En línea' : 'Offline',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: online ? SilkColors.success : const Color(0xFFB45309),
+                const SilkLogo(size: 44),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  tileColor: SilkColors.background,
-                  leading: const Icon(LucideIcons.scanLine, color: SilkColors.primary),
-                  title: const Text('Escanear activo QR', style: TextStyle(fontWeight: FontWeight.w600)),
-                  trailing: const Icon(LucideIcons.chevronRight, size: 18),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    context.push('/scan');
-                  },
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  tileColor: SilkColors.background,
-                  leading: const Icon(LucideIcons.refreshCw, color: SilkColors.primary),
-                  title: Text(
-                    pendingSync > 0 ? 'Sincronizar ($pendingSync pendientes)' : 'Cola de sincronización',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                      Text(
+                        'Rol activo: $roleLabel',
+                        style: const TextStyle(
+                          color: SilkColors.muted,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
                   ),
-                  trailing: const Icon(LucideIcons.chevronRight, size: 18),
-                  onTap: () {
-                    Navigator.of(sheetContext).pop();
-                    context.go('/sync');
-                  },
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (online ? SilkColors.success : SilkColors.warning)
+                        .withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    online ? 'En línea' : 'Offline',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: online
+                          ? SilkColors.success
+                          : const Color(0xFFB45309),
+                    ),
+                  ),
                 ),
               ],
             ),
+            const SizedBox(height: 20),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              tileColor: SilkColors.background,
+              leading: const Icon(
+                LucideIcons.scanLine,
+                color: SilkColors.primary,
+              ),
+              title: const Text(
+                'Escanear activo QR',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              trailing: const Icon(LucideIcons.chevronRight, size: 18),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                context.push('/scan');
+              },
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              tileColor: SilkColors.background,
+              leading: const Icon(
+                LucideIcons.refreshCw,
+                color: SilkColors.primary,
+              ),
+              title: Text(
+                pendingSync > 0
+                    ? 'Sincronizar ($pendingSync pendientes)'
+                    : 'Cola de sincronización',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              trailing: const Icon(LucideIcons.chevronRight, size: 18),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                context.go('/sync');
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -231,11 +334,19 @@ class _RoleLabel extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(LucideIcons.shieldCheck, size: 15, color: SilkColors.primary),
+            const Icon(
+              LucideIcons.shieldCheck,
+              size: 15,
+              color: SilkColors.primary,
+            ),
             const SizedBox(width: 6),
             Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(width: 2),
-            const Icon(LucideIcons.chevronDown, size: 16, color: SilkColors.muted),
+            const Icon(
+              LucideIcons.chevronDown,
+              size: 16,
+              color: SilkColors.muted,
+            ),
           ],
         ),
       ),
@@ -262,7 +373,10 @@ class _OfflineBanner extends StatelessWidget {
         Expanded(
           child: Text(
             'Modo Offline Activado – sincroniza al volver la señal',
-            style: TextStyle(color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: Color(0xFF92400E),
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -285,21 +399,29 @@ class _Summary extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: _Kpi(
-                label: 'Total activos',
-                value: summary.totalAssets,
-                icon: LucideIcons.boxes,
-                color: SilkColors.primary,
-              ).animate().fadeIn(delay: 140.ms, duration: 300.ms).slideY(begin: 0.08, end: 0),
+              child:
+                  _Kpi(
+                        label: 'Total activos',
+                        value: summary.totalAssets,
+                        icon: LucideIcons.boxes,
+                        color: SilkColors.primary,
+                      )
+                      .animate()
+                      .fadeIn(delay: 140.ms, duration: 300.ms)
+                      .slideY(begin: 0.08, end: 0),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _Kpi(
-                label: 'Movimientos hoy',
-                value: summary.movementsToday,
-                icon: LucideIcons.arrowUpDown,
-                color: const Color(0xFF8B5CF6),
-              ).animate().fadeIn(delay: 200.ms, duration: 300.ms).slideY(begin: 0.08, end: 0),
+              child:
+                  _Kpi(
+                        label: 'Movimientos hoy',
+                        value: summary.movementsToday,
+                        icon: LucideIcons.arrowUpDown,
+                        color: const Color(0xFF8B5CF6),
+                      )
+                      .animate()
+                      .fadeIn(delay: 200.ms, duration: 300.ms)
+                      .slideY(begin: 0.08, end: 0),
             ),
           ],
         ),
@@ -318,51 +440,62 @@ class _Summary extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         SilkCard(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            children: [
-              if (pendingSync > 0)
-                _TaskTile(
-                  color: SilkColors.primary,
-                  icon: LucideIcons.cloudUpload,
-                  label: 'Movimientos sin enviar',
-                  count: pendingSync,
-                  onTap: () => context.go('/sync'),
-                ),
-              if (alerts != null) ...[
-                _TaskTile(
-                  color: SilkTokens.alertSinDevolver,
-                  icon: LucideIcons.triangleAlert,
-                  label: AlertKind.sinDevolver.label,
-                  count: alerts[AlertKind.sinDevolver] ?? 0,
-                ),
-                _TaskTile(
-                  color: SilkTokens.alertUsoProlongado,
-                  icon: LucideIcons.clock,
-                  label: AlertKind.usoProlongado.label,
-                  count: alerts[AlertKind.usoProlongado] ?? 0,
-                ),
-                _TaskTile(
-                  color: SilkTokens.alertMantenimiento,
-                  icon: LucideIcons.wrench,
-                  label: AlertKind.mantenimientoProlongado.label,
-                  count: alerts[AlertKind.mantenimientoProlongado] ?? 0,
-                ),
-              ] else if (pendingSync == 0)
-                const ListTile(
-                  leading: Icon(LucideIcons.circleCheck, color: SilkColors.success),
-                  title: Text('Sin tareas pendientes'),
-                ),
-            ],
-          ),
-        ).animate().fadeIn(delay: 260.ms, duration: 320.ms).slideY(begin: 0.06, end: 0),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  if (pendingSync > 0)
+                    _TaskTile(
+                      color: SilkColors.primary,
+                      icon: LucideIcons.cloudUpload,
+                      label: 'Movimientos sin enviar',
+                      count: pendingSync,
+                      onTap: () => context.go('/sync'),
+                    ),
+                  if (alerts != null) ...[
+                    _TaskTile(
+                      color: SilkTokens.alertSinDevolver,
+                      icon: LucideIcons.triangleAlert,
+                      label: AlertKind.sinDevolver.label,
+                      count: alerts[AlertKind.sinDevolver] ?? 0,
+                    ),
+                    _TaskTile(
+                      color: SilkTokens.alertUsoProlongado,
+                      icon: LucideIcons.clock,
+                      label: AlertKind.usoProlongado.label,
+                      count: alerts[AlertKind.usoProlongado] ?? 0,
+                    ),
+                    _TaskTile(
+                      color: SilkTokens.alertMantenimiento,
+                      icon: LucideIcons.wrench,
+                      label: AlertKind.mantenimientoProlongado.label,
+                      count: alerts[AlertKind.mantenimientoProlongado] ?? 0,
+                    ),
+                  ] else if (pendingSync == 0)
+                    const ListTile(
+                      leading: Icon(
+                        LucideIcons.circleCheck,
+                        color: SilkColors.success,
+                      ),
+                      title: Text('Sin tareas pendientes'),
+                    ),
+                ],
+              ),
+            )
+            .animate()
+            .fadeIn(delay: 260.ms, duration: 320.ms)
+            .slideY(begin: 0.06, end: 0),
       ],
     );
   }
 }
 
 class _Kpi extends StatelessWidget {
-  const _Kpi({required this.label, required this.value, required this.icon, required this.color});
+  const _Kpi({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
 
   final String label;
   final int value;
@@ -383,7 +516,10 @@ class _Kpi extends StatelessWidget {
           child: Icon(icon, color: color, size: 22),
         ),
         const SizedBox(height: 12),
-        Text('$value', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+        Text(
+          '$value',
+          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+        ),
         Text(label, style: const TextStyle(color: SilkColors.muted)),
       ],
     ),
@@ -427,7 +563,10 @@ class _TaskTile extends StatelessWidget {
       child: Text(
         '$count',
         textAlign: TextAlign.center,
-        style: TextStyle(color: count > 0 ? Colors.white : SilkColors.muted, fontWeight: FontWeight.w700),
+        style: TextStyle(
+          color: count > 0 ? Colors.white : SilkColors.muted,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     ),
   );

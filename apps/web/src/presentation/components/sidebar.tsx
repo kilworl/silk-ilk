@@ -4,6 +4,7 @@ import {
   Bell,
   Boxes,
   FolderKanban,
+  HardHat,
   History,
   LayoutDashboard,
   ListChecks,
@@ -35,6 +36,7 @@ const all = () => true;
 
 const NAV: NavItem[] = [
   { href: '/', label: 'Inicio', icon: LayoutDashboard, visible: all, primaryMobile: true },
+  { href: '/operaciones', label: 'Operaciones', icon: HardHat, visible: all },
   { href: '/inventario', label: 'Inventario', icon: Boxes, visible: all, primaryMobile: true },
   { href: '/movimientos', label: 'Historial', icon: History, visible: all, primaryMobile: true },
   { href: '/alertas', label: 'Alertas', icon: Bell, visible: all, primaryMobile: true },
