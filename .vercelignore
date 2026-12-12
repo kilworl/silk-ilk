@@ -4,3 +4,8 @@ apps/api/storage
 **/node_modules
 **/.next
 **/dist
+
+# Secretos y config local: en Vercel se usan las variables del proyecto
+**/.env
+**/.env.*
+.vercel
