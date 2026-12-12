@@ -177,9 +177,8 @@ void main() {
     testWidgets('con 4 fotos y error de red ofrece Reintentar guardado', (tester) async {
       final photos = [for (var i = 0; i < 4; i++) newPhoto()];
       await store.put('draft:a1', '[${photos.map((p) => '"$p"').join(',')}]');
-      when(
-        () => inspection.save(any(), any(), onProgress: any(named: 'onProgress')),
-      ).thenThrow(const NetworkFailure());
+      when(() => inspection.save(any(), any(), onProgress: any(named: 'onProgress')))
+          .thenThrow(const NetworkFailure());
       await pump(tester, onClose: () {});
 
       await tester.ensureVisible(find.byKey(const Key('guided360-save')));

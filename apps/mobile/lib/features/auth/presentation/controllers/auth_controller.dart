@@ -24,7 +24,9 @@ class AuthController extends AsyncNotifier<Session?> {
 
   Future<void> login(String email, String password) async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => ref.read(loginUseCaseProvider).call(email: email, password: password));
+    state = await AsyncValue.guard(
+      () => ref.read(loginUseCaseProvider).call(email: email, password: password),
+    );
   }
 
   Future<void> logout() async {

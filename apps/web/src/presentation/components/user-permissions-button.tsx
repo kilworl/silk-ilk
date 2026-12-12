@@ -97,7 +97,10 @@ export function UserPermissionsButton({ user, catalog, isSelf }: Props) {
                 const keys = items.map((i) => i.key);
                 const on = keys.filter((k) => selected.includes(k)).length;
                 return (
-                  <section key={module} className="rounded-2xl border border-slate-100 bg-slate-50/60">
+                  <section
+                    key={module}
+                    className="rounded-2xl border border-slate-100 bg-slate-50/60"
+                  >
                     <header className="flex items-center justify-between px-4 pt-3">
                       <h3 className="text-sm font-semibold text-slate-900">{module}</h3>
                       <button

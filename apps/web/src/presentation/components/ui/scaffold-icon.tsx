@@ -101,9 +101,12 @@ interface ScaffoldBadgeProps {
   size?: 'sm' | 'md';
 }
 
-export function ScaffoldBadge({ label = 'Andamio', className = '', size = 'sm' }: ScaffoldBadgeProps) {
-  const dims =
-    size === 'md' ? 'gap-2 px-3 py-1.5 text-xs' : 'gap-1.5 px-2 py-0.5 text-[11px]';
+export function ScaffoldBadge({
+  label = 'Andamio',
+  className = '',
+  size = 'sm',
+}: ScaffoldBadgeProps) {
+  const dims = size === 'md' ? 'gap-2 px-3 py-1.5 text-xs' : 'gap-1.5 px-2 py-0.5 text-[11px]';
   return (
     <span
       className={`inline-flex max-w-full items-center whitespace-nowrap rounded-full bg-amber-50 font-semibold text-amber-900 ring-1 ring-amber-500/30 ${dims} ${className}`}

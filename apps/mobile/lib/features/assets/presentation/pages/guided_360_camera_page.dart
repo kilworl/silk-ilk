@@ -173,9 +173,8 @@ class _Guided360CameraPageState extends ConsumerState<Guided360CameraPage> {
       if (mounted) setState(_resetTurnTracker);
     } on Object {
       if (mounted) {
-        ScaffoldMessenger.maybeOf(
-          context,
-        )?.showSnackBar(const SnackBar(content: Text('No se pudo capturar la foto. Intenta de nuevo.')));
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(const SnackBar(content: Text('No se pudo capturar la foto. Intenta de nuevo.')));
       }
     } finally {
       if (mounted) setState(() => _capturing = false);

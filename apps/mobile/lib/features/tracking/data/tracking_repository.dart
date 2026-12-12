@@ -51,7 +51,10 @@ class LiveDispatch {
       driverUserId: (json['driverUserId'] ?? json['driver_user_id'])?.toString(),
       driverType: _asString(json['driverType'] ?? json['driver_type'], fallback: 'bodeguero'),
       vehicle: _asString(json['vehicle'] ?? json['vehicleType'] ?? json['vehicle_type']),
-      purpose: _asString(json['purpose'] ?? json['dispatchPurpose'] ?? json['dispatch_purpose'], fallback: 'traslado'),
+      purpose: _asString(
+        json['purpose'] ?? json['dispatchPurpose'] ?? json['dispatch_purpose'],
+        fallback: 'traslado',
+      ),
       itemsSummary: _asString(json['itemsSummary'] ?? json['items_summary']),
       status: _asString(json['status'], fallback: 'en_ruta'),
       slaMinutes: _asInt(json['slaMinutes'] ?? json['sla_minutes']) ?? 60,

@@ -55,26 +55,30 @@ export const trackingRoutes =
       ),
     }));
 
-    app.post('/dispatches', { preHandler: [authenticate, requirePermission('dispatch:create')] }, async (request, reply) => {
-      const body = CreateDispatchBody.parse(request.body);
-      const trackingToken = crypto.randomBytes(16).toString('hex');
-      const dispatch = await store.createDispatch({ ...body, trackingToken });
+    app.post(
+      '/dispatches',
+      { preHandler: [authenticate, requirePermission('dispatch:create')] },
+      async (request, reply) => {
+        const body = CreateDispatchBody.parse(request.body);
+        const trackingToken = crypto.randomBytes(16).toString('hex');
+        const dispatch = await store.createDispatch({ ...body, trackingToken });
 
-      if (notificationsStore) {
-        await notificationsStore.createNotification({
-          tenantId: dispatch.tenantId,
-          category: 'tracking',
-          severity: 'info',
-          title: `🚚 Nuevo despacho (${dispatch.purpose})`,
-          message: `${dispatch.code} · ${dispatch.driverName} (${dispatch.vehicle}) rumbo a ${dispatch.projectName}: ${dispatch.itemsSummary}`,
-          targetRoles: ['admin', 'bodega', 'campo'],
-          actorName: request.user.name,
-          entityId: dispatch.id,
-        });
-      }
+        if (notificationsStore) {
+          await notificationsStore.createNotification({
+            tenantId: dispatch.tenantId,
+            category: 'tracking',
+            severity: 'info',
+            title: `🚚 Nuevo despacho (${dispatch.purpose})`,
+            message: `${dispatch.code} · ${dispatch.driverName} (${dispatch.vehicle}) rumbo a ${dispatch.projectName}: ${dispatch.itemsSummary}`,
+            targetRoles: ['admin', 'bodega', 'campo'],
+            actorName: request.user.name,
+            entityId: dispatch.id,
+          });
+        }
 
-      return reply.status(201).send({ dispatch });
-    });
+        return reply.status(201).send({ dispatch });
+      },
+    );
 
     app.get('/public/:token', async (request) => {
       const { token } = PublicTokenParams.parse(request.params);

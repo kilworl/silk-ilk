@@ -4,7 +4,8 @@ enum Role {
   campo,
   cliente;
 
-  static Role parse(String value) => Role.values.firstWhere((r) => r.name == value, orElse: () => Role.cliente);
+  static Role parse(String value) =>
+      Role.values.firstWhere((r) => r.name == value, orElse: () => Role.cliente);
 
   /// Solo estos roles registran movimientos desde campo.
   bool get canRegisterMovements => this != Role.cliente;

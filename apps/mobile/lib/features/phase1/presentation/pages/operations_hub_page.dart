@@ -1383,8 +1383,7 @@ class _DocumentsTab extends StatelessWidget {
           ),
           if (isReadOnly)
             const _ReadOnlyBanner(
-              text:
-                  'Portal Cliente: consulta de avance proyectado, tiempos y actas oficiales en modo solo lectura.',
+              text: 'Portal Cliente: consulta de avance proyectado, tiempos y actas oficiales en modo solo lectura.',
             ),
           if (avgProgress != null || minDays != null) ...[
             SilkCard(

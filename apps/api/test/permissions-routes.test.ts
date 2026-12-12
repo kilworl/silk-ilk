@@ -33,7 +33,10 @@ describe('Permisos por usuario', () => {
       payload: { email, password: 'secreto123' },
     });
     expect(res.statusCode).toBe(200);
-    return res.json() as { token: string; user: { permissions: string[]; customPermissions: boolean } };
+    return res.json() as {
+      token: string;
+      user: { permissions: string[]; customPermissions: boolean };
+    };
   };
   const createDispatch = (token: string) =>
     app.inject({
@@ -83,10 +86,16 @@ describe('Permisos por usuario', () => {
 
   it('expone el catálogo de permisos y la plantilla de cada rol', async () => {
     const { token } = await login('admin@silk.test');
-    const res = await app.inject({ method: 'GET', url: '/api/v1/permissions', headers: auth(token) });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/permissions',
+      headers: auth(token),
+    });
     expect(res.statusCode).toBe(200);
     const keys = (res.json().permissions as { key: string }[]).map((p) => p.key);
-    expect(keys).toEqual(expect.arrayContaining(['dispatch:create', 'dispatch:monitor', 'dispatch:drive']));
+    expect(keys).toEqual(
+      expect.arrayContaining(['dispatch:create', 'dispatch:monitor', 'dispatch:drive']),
+    );
     expect(res.json().roles.campo).toContain('dispatch:drive');
     expect(res.json().roles.campo).not.toContain('dispatch:create');
   });
@@ -153,7 +162,11 @@ describe('Permisos por usuario', () => {
       payload: { active: false },
     });
     expect(off.statusCode).toBe(200);
-    const me = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: auth(cliente.token) });
+    const me = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: auth(cliente.token),
+    });
     expect(me.statusCode).toBe(401);
   });
 });

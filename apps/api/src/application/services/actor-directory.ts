@@ -21,7 +21,11 @@ export class ActorDirectory {
     const user = await this.users.findById(id);
     const actor =
       user && user.active
-        ? { id: user.id, role: user.role, permissions: effectivePermissions(user.role, user.permissions) }
+        ? {
+            id: user.id,
+            role: user.role,
+            permissions: effectivePermissions(user.role, user.permissions),
+          }
         : null;
     this.cache.set(id, { actor, expiresAt: Date.now() + this.ttlMs });
     return actor;

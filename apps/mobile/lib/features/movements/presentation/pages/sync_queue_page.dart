@@ -79,9 +79,7 @@ class SyncQueuePage extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        online
-                            ? 'Tienes señal: puedes enviarlos ahora o se enviarán solos.'
-                            : 'Sin señal: se guardaron en tu celular y se enviarán solos al volver el internet.',
+                        online ? 'Tienes señal: puedes enviarlos ahora o se enviarán solos.' : 'Sin señal: se guardaron en tu celular y se enviarán solos al volver el internet.',
                         style: const TextStyle(color: SilkColors.muted, fontSize: 13),
                       ),
                     ],

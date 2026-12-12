@@ -166,7 +166,10 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
   Future<void> _sendCurrentPositionOnce(LiveDispatch dispatch) async {
     try {
       final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
       );
       await _pushPosition(dispatch, position);
     } catch (_) {
@@ -207,7 +210,10 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     } catch (e) {
       if (!mounted) return;
       _showSnack(
-        humanizeError(e, fallback: 'No pudimos enviar tu ubicación ahora. Revisa tu señal e intenta de nuevo.'),
+        humanizeError(
+          e,
+          fallback: 'No pudimos enviar tu ubicación ahora. Revisa tu señal e intenta de nuevo.',
+        ),
         isError: true,
       );
     } finally {
@@ -283,7 +289,10 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
       if (await _ensureLocationPermission()) {
         try {
           position = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)),
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 12),
+            ),
           );
         } catch (_) {
           position = null;
@@ -440,7 +449,10 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       children: [
         if (_dispatches.any(_canDrive)) ...[
-          _DriverGpsGuideCard(isBroadcasting: _streamingDispatchId != null, activeCode: _streamingDispatchCode),
+          _DriverGpsGuideCard(
+            isBroadcasting: _streamingDispatchId != null,
+            activeCode: _streamingDispatchCode,
+          ),
           const SizedBox(height: 12),
         ],
         if (_streamingDispatchId != null) ...[
@@ -501,11 +513,17 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
             children: [
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: SilkColors.primary.withValues(alpha: 0.10), shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: SilkColors.primary.withValues(alpha: 0.10),
+                  shape: BoxShape.circle,
+                ),
                 child: const Icon(LucideIcons.truck, size: 28, color: SilkColors.primary),
               ),
               const SizedBox(height: 12),
-              const Text('Sin despachos activos', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              const Text(
+                'Sin despachos activos',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
               const SizedBox(height: 4),
               Text(
                 _canCreate
@@ -594,7 +612,10 @@ class _DriverGpsGuideCard extends StatelessWidget {
               if (isBroadcasting)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: SilkColors.success, borderRadius: BorderRadius.circular(999)),
+                  decoration: BoxDecoration(
+                    color: SilkColors.success,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   child: const Text(
                     'EN VIVO',
                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
@@ -729,7 +750,11 @@ class _DispatchCard extends StatelessWidget {
                     if (dispatch.code.isNotEmpty)
                       Text(
                         dispatch.code,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SilkColors.primary),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: SilkColors.primary,
+                        ),
                       ),
                     Text(
                       dispatch.projectName.isNotEmpty ? dispatch.projectName : 'Frente Mamonal',
@@ -780,7 +805,10 @@ class _DispatchCard extends StatelessWidget {
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(color: SilkColors.background, borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(
+                color: SilkColors.background,
+                borderRadius: BorderRadius.circular(10),
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -816,7 +844,9 @@ class _DispatchCard extends StatelessWidget {
                 child: _MetricTile(
                   icon: LucideIcons.mapPin,
                   iconColor: dispatch.hasCoordinates ? SilkColors.primary : SilkColors.muted,
-                  label: dispatch.lastPingAt != null ? 'Ping · ${_relativePing(dispatch.lastPingAt!)}' : 'Último GPS',
+                  label: dispatch.lastPingAt != null
+                      ? 'Ping · ${_relativePing(dispatch.lastPingAt!)}'
+                      : 'Último GPS',
                   value: dispatch.hasCoordinates
                       ? '${dispatch.lastLat!.toStringAsFixed(4)}, ${dispatch.lastLng!.toStringAsFixed(4)}'
                       : 'Sin señal aún',
@@ -858,7 +888,10 @@ class _DispatchCard extends StatelessWidget {
                 minimumSize: const Size.fromHeight(48),
               ),
               icon: Icon(isStreaming ? LucideIcons.square : LucideIcons.navigation, size: 18),
-              label: Text(isStreaming ? 'Detener GPS' : 'Transmitir GPS en vivo', style: const TextStyle(fontSize: 15)),
+              label: Text(
+                isStreaming ? 'Detener GPS' : 'Transmitir GPS en vivo',
+                style: const TextStyle(fontSize: 15),
+              ),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -1083,7 +1116,10 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
                       size: 16,
                       color: _purpose == item.value ? SilkColors.primary : SilkColors.muted,
                     ),
-                    label: Text(item.label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    label: Text(
+                      item.label,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     selected: _purpose == item.value,
                     onSelected: (_) => setState(() => _purpose = item.value),
@@ -1166,7 +1202,8 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
                 hintText: 'Ej. 2 pulidoras Bosch, 12 cuerpos de andamio',
                 prefixIcon: Icon(LucideIcons.package, size: 18),
               ),
-              validator: (v) => v == null || v.trim().isEmpty ? 'Describe los materiales o herramientas' : null,
+              validator: (v) =>
+                  v == null || v.trim().isEmpty ? 'Describe los materiales o herramientas' : null,
             ),
             const SizedBox(height: 12),
             const Text('Meta SLA:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
@@ -1216,7 +1253,10 @@ class _PurposePill extends StatelessWidget {
     final visual = _purposeVisual(purpose);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: visual.color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(
+        color: visual.color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1373,7 +1413,10 @@ class _CheckinSheetState extends State<_CheckinSheet> {
           const SizedBox(height: 18),
           FilledButton.icon(
             onPressed: () => Navigator.of(context).pop(_CheckinChoice(_cargo, _pickup.text.trim())),
-            style: FilledButton.styleFrom(backgroundColor: SilkColors.orange, minimumSize: const Size.fromHeight(52)),
+            style: FilledButton.styleFrom(
+              backgroundColor: SilkColors.orange,
+              minimumSize: const Size.fromHeight(52),
+            ),
             icon: const Icon(LucideIcons.packageCheck, size: 20),
             label: const Text('Confirmar check-in', style: TextStyle(fontSize: 16)),
           ),
@@ -1403,7 +1446,9 @@ class _StepBar extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: _line(i == 0 ? Colors.transparent : (i <= step ? SilkColors.primary : _off))),
+                    Expanded(
+                      child: _line(i == 0 ? Colors.transparent : (i <= step ? SilkColors.primary : _off)),
+                    ),
                     Container(
                       width: i == step ? 22 : 16,
                       height: i == step ? 22 : 16,
@@ -1491,7 +1536,11 @@ class _RouteMap extends StatelessWidget {
         : (route.isNotEmpty ? route.first : null);
     final points = [...route, ?current, ?start];
     final fit = points.length >= 2
-        ? CameraFit.coordinates(coordinates: points, padding: const EdgeInsets.fromLTRB(36, 36, 36, 44), maxZoom: 16)
+        ? CameraFit.coordinates(
+            coordinates: points,
+            padding: const EdgeInsets.fromLTRB(36, 36, 36, 44),
+            maxZoom: 16,
+          )
         : null;
 
     return Container(

@@ -413,23 +413,33 @@ describe('rediseño v2: tablero, historial y roles', () => {
   };
 
   it('getDashboard muestra alertas solo a roles con permiso y clasifica los tipos', async () => {
-    const admin = await getDashboard({ assets, catalog, movementTypes }, { permissions: ['alert:read'] });
+    const admin = await getDashboard(
+      { assets, catalog, movementTypes },
+      { permissions: ['alert:read'] },
+    );
     expect(admin.alerts?.byType.uso_prolongado).toBe(1);
     expect(admin.alerts?.top[0]?.responsibleName).toBe('Residente');
     expect(admin.today.find((t) => t.type === 'salida')?.category).toBe('salida');
     expect(admin.today.find((t) => t.type === 'calibracion')?.category).toBe('otro');
 
     vi.mocked(assets.alerts).mockClear();
-    const cliente = await getDashboard({ assets, catalog, movementTypes }, { permissions: ['asset:read'] });
+    const cliente = await getDashboard(
+      { assets, catalog, movementTypes },
+      { permissions: ['asset:read'] },
+    );
     expect(cliente.alerts).toBeNull();
     expect(assets.alerts).not.toHaveBeenCalled();
   });
 
   it('getMovementHistory pagina, resuelve nombres y solo trae bitácora al admin', async () => {
-    const forCampo = await getMovementHistory({ assets, catalog, movementTypes, audit }, { permissions: [] }, {
-      type: 'salida',
-      page: 2,
-    });
+    const forCampo = await getMovementHistory(
+      { assets, catalog, movementTypes, audit },
+      { permissions: [] },
+      {
+        type: 'salida',
+        page: 2,
+      },
+    );
     expect(assets.movements).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'salida',
