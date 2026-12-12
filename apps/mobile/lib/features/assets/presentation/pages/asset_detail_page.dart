@@ -146,7 +146,12 @@ class _AssetDetail extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          AssetMediaSection(assetId: asset.id, assetName: asset.name, canEdit: canMove),
+          AssetMediaSection(
+            assetId: asset.id,
+            assetName: asset.name,
+            canEdit: canMove,
+            isScaffold: asset.type == AssetType.andamio || asset.code.toUpperCase().startsWith('AND-'),
+          ),
           if (canMove && allowed.isNotEmpty) ...[
             const SizedBox(height: 20),
             const Text('Registrar movimiento', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),

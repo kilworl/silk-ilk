@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -9,6 +10,7 @@ import {
   Loader2,
   MapPin,
   Navigation,
+  PackageCheck,
   Radio,
   RefreshCw,
   ShieldCheck,
@@ -17,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { CargoBadge, MediaThumb } from './cargo-badge';
+import { DispatchStageBar } from './dispatch-stage-bar';
 import {
   buildOsmEmbedUrl,
   buildOsmOpenUrl,
@@ -24,6 +28,7 @@ import {
   MAMONAL_DEFAULT_COORDS,
   normalizeSingleDispatch,
   PURPOSE_META,
+  type CargoType,
   type LiveTrackingDispatch,
 } from './live-tracking-types';
 import { SignaturePad } from './signature-pad';
@@ -40,6 +45,47 @@ interface LiveCoords {
 }
 
 const PING_INTERVAL_MS = 5_000;
+const CARGO_OPTIONS: CargoType[] = ['andamio', 'herramienta', 'equipo', 'material'];
+
+function readPhotoAsDataUrl(file: File, maxSide = 1280, quality = 0.72): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      URL.revokeObjectURL(objectUrl);
+      if (!ctx) {
+        reject(new Error('canvas'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('image'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function getCurrentPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      reject(new Error('unsupported'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 5000,
+    });
+  });
+}
 
 export function DriverLiveTracker({ token }: DriverLiveTrackerProps) {
   const [dispatch, setDispatch] = useState<LiveTrackingDispatch | null>(null);
@@ -52,6 +98,12 @@ export function DriverLiveTracker({ token }: DriverLiveTrackerProps) {
   const [pingCount, setPingCount] = useState(0);
   const [lastPingLabel, setLastPingLabel] = useState<string | null>(null);
   const [submittingStatus, setSubmittingStatus] = useState<string | null>(null);
+
+  const [showCheckinForm, setShowCheckinForm] = useState(false);
+  const [checkinCargo, setCheckinCargo] = useState<CargoType>('andamio');
+  const [checkinPickup, setCheckinPickup] = useState('');
+  const [checkinPhoto, setCheckinPhoto] = useState<string | null>(null);
+  const [checkinSubmitting, setCheckinSubmitting] = useState(false);
 
   const [showDeliveryForm, setShowDeliveryForm] = useState(false);
   const [receiverName, setReceiverName] = useState('');
@@ -297,6 +349,71 @@ export function DriverLiveTracker({ token }: DriverLiveTrackerProps) {
     toast.success('GPS en vivo iniciado · enviando posición cada 5 segundos');
   };
 
+  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      setCheckinPhoto(await readPhotoAsDataUrl(file));
+    } catch {
+      toast.error('No se pudo procesar la foto. Intente con otra imagen.');
+    }
+  };
+
+  const handleCheckin = async () => {
+    setCheckinSubmitting(true);
+    try {
+      let lat: number | undefined;
+      let lng: number | undefined;
+      try {
+        const position = await getCurrentPosition();
+        lat = Number(position.coords.latitude.toFixed(6));
+        lng = Number(position.coords.longitude.toFixed(6));
+        const fix: LiveCoords = {
+          lat,
+          lng,
+          accuracy: Math.round(position.coords.accuracy),
+          speedKmh: 0,
+        };
+        setCoords(fix);
+        latestCoordsRef.current = fix;
+      } catch {
+        toast.warning('No se obtuvo el GPS; el check-in se enviará sin ubicación exacta.');
+      }
+
+      const response = await fetch(`/api/tracking/${encodeURIComponent(token)}/checkin`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          lat,
+          lng,
+          cargoType: checkinCargo,
+          pickupLocation: checkinPickup.trim() || undefined,
+          checkinMediaUrl: checkinPhoto ?? undefined,
+        }),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      if (!response.ok) {
+        toast.error(body?.error?.message ?? 'No se pudo registrar el check-in.');
+        return;
+      }
+      const updated = normalizeSingleDispatch(body);
+      if (updated) {
+        setDispatch(updated);
+        currentStatusRef.current = updated.status;
+      }
+      setShowCheckinForm(false);
+      toast.success('Check-in de carga registrado. Buen viaje.');
+      if (!watching) handleStartGps();
+    } catch {
+      toast.error('Error de red al registrar el check-in.');
+    } finally {
+      setCheckinSubmitting(false);
+    }
+  };
+
   const handleStatusUpdate = async (nextStatus: 'en_camino' | 'llegando', label: string) => {
     setSubmittingStatus(nextStatus);
     const current = latestCoordsRef.current;
@@ -344,6 +461,9 @@ export function DriverLiveTracker({ token }: DriverLiveTrackerProps) {
   const hasRealFix = coords !== null || (dispatch?.lastLat !== null && dispatch?.lastLng !== null);
   const statusInfo = formatDispatchStatus(dispatch?.status ?? 'en_ruta');
   const isDelivered = (dispatch?.status ?? '').toLowerCase() === 'entregado';
+  const hasCheckedIn =
+    dispatch !== null &&
+    (dispatch.checkedInAt !== null || dispatch.status.toLowerCase() !== 'pendiente_checkin');
 
   if (loading) {
     return (
@@ -422,39 +542,115 @@ export function DriverLiveTracker({ token }: DriverLiveTrackerProps) {
             <strong>{dispatch.driverName}</strong> · Placa{' '}
             <span className="font-mono font-semibold">{dispatch.plate}</span>
           </p>
+          <div className="mt-2">
+            <CargoBadge cargo={dispatch.cargoType} />
+          </div>
           {dispatch.itemsSummary && (
-            <p className="mt-1 text-xs text-slate-300">{dispatch.itemsSummary}</p>
+            <p className="mt-1 break-words text-xs text-slate-300">{dispatch.itemsSummary}</p>
           )}
         </div>
       </header>
 
-      {/* Simple 3-step visual guide for first-time drivers */}
-      {!isDelivered && (
-        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-2.5 text-center text-[11px] font-semibold shadow-sm">
-          <div
-            className={`rounded-xl px-2 py-1.5 ${
-              watching ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'
-            }`}
-          >
-            1. {watching ? 'GPS activo ✓' : 'Activa GPS'}
-          </div>
-          <div
-            className={`rounded-xl px-2 py-1.5 ${
-              dispatch.status.toLowerCase() === 'llegando'
-                ? 'bg-amber-50 text-amber-800'
-                : 'bg-slate-50 text-slate-500'
-            }`}
-          >
-            2. Avisa llegada
-          </div>
-          <div
-            className={`rounded-xl px-2 py-1.5 ${
-              showDeliveryForm ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-500'
-            }`}
-          >
-            3. Firma entrega
-          </div>
-        </div>
+      <div className="rounded-2xl border border-slate-200 bg-white px-2 py-3 shadow-sm">
+        <DispatchStageBar dispatch={dispatch} />
+      </div>
+
+      {!isDelivered && !hasCheckedIn && (
+        <section className="rounded-3xl border border-amber-200 bg-amber-50/60 p-5 shadow-lg shadow-slate-900/5">
+          {!showCheckinForm ? (
+            <button
+              type="button"
+              onClick={() => setShowCheckinForm(true)}
+              className="flex w-full items-center justify-center gap-2.5 rounded-2xl bg-amber-500 px-5 py-4 text-base font-bold text-white shadow-lg shadow-amber-500/30 transition hover:bg-amber-400 active:scale-[0.99]"
+            >
+              <PackageCheck className="h-5 w-5" aria-hidden />
+              <span>Check-in de carga</span>
+            </button>
+          ) : (
+            <div className="space-y-4">
+              <h2 className="text-sm font-bold text-slate-900">Check-in de carga</h2>
+              <div>
+                <span className="text-xs font-semibold text-slate-700">Tipo de carga</span>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {CARGO_OPTIONS.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={checkinCargo === key}
+                      onClick={() => setCheckinCargo(key)}
+                      className={`flex min-w-0 items-center justify-center rounded-xl border p-2 transition ${
+                        checkinCargo === key
+                          ? 'border-amber-500 bg-white ring-2 ring-amber-400/40'
+                          : 'border-slate-200 bg-white/70 hover:bg-white'
+                      }`}
+                    >
+                      <CargoBadge cargo={key} size="md" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label htmlFor="checkin-pickup" className="text-xs font-semibold text-slate-700">
+                  Lugar de recogida (opcional)
+                </label>
+                <input
+                  id="checkin-pickup"
+                  type="text"
+                  value={checkinPickup}
+                  onChange={(e) => setCheckinPickup(e.target.value)}
+                  placeholder="Ej. Bodega Central ILK"
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <span className="text-xs font-semibold text-slate-700">
+                  Foto de la carga (opcional)
+                </span>
+                {checkinPhoto && (
+                  <MediaThumb
+                    url={checkinPhoto}
+                    label="Foto del check-in"
+                    className="mt-2 h-40 w-full rounded-xl border border-slate-200"
+                  />
+                )}
+                <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-3 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  <Camera className="h-4 w-4" aria-hidden />
+                  {checkinPhoto ? 'Cambiar foto' : 'Tomar o subir foto'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="sr-only"
+                    onChange={(e) => void handlePhotoChange(e)}
+                  />
+                </label>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={checkinSubmitting}
+                  onClick={() => setShowCheckinForm(false)}
+                  className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={checkinSubmitting}
+                  onClick={() => void handleCheckin()}
+                  className="inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl bg-amber-500 px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-amber-400 disabled:opacity-50"
+                >
+                  {checkinSubmitting ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
+                  ) : (
+                    <PackageCheck className="h-4 w-4 shrink-0" aria-hidden />
+                  )}
+                  <span className="truncate">Confirmar check-in</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {/* Primary GPS Toggle CTA */}

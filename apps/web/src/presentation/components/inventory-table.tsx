@@ -10,6 +10,10 @@ import type { InventoryRow } from '@/application/use-cases/get-inventory';
 import { ASSET_STATUS_TONE, ASSET_TYPE_LABEL, type AssetStatus } from '@/domain/asset';
 import { TONE_STYLE, ui } from '../theme/tokens';
 import { formatDateTime } from './format';
+import { ScaffoldBadge, ScaffoldIcon, isScaffoldAsset } from './ui/scaffold-icon';
+
+const rowIsScaffold = (row: InventoryRow): boolean =>
+  isScaffoldAsset({ code: row.code, type: String(row.type), name: row.name });
 
 const FRIENDLY_STATUS_LABEL: Record<AssetStatus, string> = {
   disponible: 'Disponible',
@@ -82,6 +86,7 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
                   </button>
                   <StatusPill status={row.status} />
                 </div>
+                {rowIsScaffold(row) && <ScaffoldBadge className="mt-1.5" />}
                 <h3 className="mt-1.5 text-base font-semibold leading-snug text-slate-900">
                   {row.name}
                 </h3>
@@ -157,6 +162,7 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
                       </button>
                       <StatusPill status={preview.status} />
                     </div>
+                    {rowIsScaffold(preview) && <ScaffoldBadge className="mt-1.5" />}
                     <Drawer.Title className="mt-1 text-base font-semibold text-slate-900">
                       {preview.name}
                     </Drawer.Title>
@@ -241,10 +247,17 @@ export function InventoryTable({ rows }: { rows: InventoryRow[] }) {
                   </Link>
                 </td>
                 <td className="px-4 py-3">
-                  <p className="font-medium text-slate-900">{row.name}</p>
+                  <p className="flex items-center gap-1.5 font-medium text-slate-900">
+                    {rowIsScaffold(row) && (
+                      <ScaffoldIcon size={18} className="shrink-0 text-amber-700" title="Andamio" />
+                    )}
+                    {row.name}
+                  </p>
                   <p className="text-xs text-slate-500">{row.brand ?? '—'}</p>
                 </td>
-                <td className="px-4 py-3 text-slate-700">{ASSET_TYPE_LABEL[row.type]}</td>
+                <td className="px-4 py-3 text-slate-700">
+                  {rowIsScaffold(row) ? <ScaffoldBadge /> : ASSET_TYPE_LABEL[row.type]}
+                </td>
                 <td className="px-4 py-3">
                   <StatusPill status={row.status} size="sm" />
                 </td>

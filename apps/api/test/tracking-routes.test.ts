@@ -19,6 +19,7 @@ import {
 } from './support/in-memory.js';
 
 const BODEGA_ID = '33333333-3333-4333-8333-333333333333';
+const CAMPO_ID = '44444444-4444-4444-8444-444444444444';
 
 describe('Live Dispatch Tracking routes (/api/v1/tracking)', () => {
   let app: FastifyInstance;
@@ -29,6 +30,7 @@ describe('Live Dispatch Tracking routes (/api/v1/tracking)', () => {
     const projects = new InMemoryProjectRepository();
     const users = new InMemoryUserRepository();
     users.items.set(BODEGA_ID, makeUser({ id: BODEGA_ID, role: 'bodega' }));
+    users.items.set(CAMPO_ID, makeUser({ id: CAMPO_ID, role: 'campo' }));
 
     app = await buildApp(
       (sign) =>
@@ -186,5 +188,101 @@ describe('Live Dispatch Tracking routes (/api/v1/tracking)', () => {
       payload: { lat: -33.45, lng: -70.66 },
     });
     expect(missingPingRes.statusCode).toBe(404);
+  });
+
+  it('supports check-in, multi-point route distance and saved duration after delivery', async () => {
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tracking/dispatches',
+      headers: authHeader,
+      payload: {
+        projectName: 'Torre Sur',
+        driverName: 'Ana Ruiz',
+        itemsSummary: '20x Andamio',
+        cargoType: 'herramienta',
+        pickupLocation: 'Bodega Norte',
+        initialStatus: 'pendiente_checkin',
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const created = createRes.json().dispatch;
+    expect(created.status).toBe('pendiente_checkin');
+    expect(created.cargoType).toBe('herramienta');
+    expect(created.distanceKm).toBe(0);
+    const base = `/api/v1/tracking/public/${created.trackingToken}`;
+
+    const missing = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tracking/public/nonexistent-token/checkin',
+      payload: {},
+    });
+    expect(missing.statusCode).toBe(404);
+
+    const checkinRes = await app.inject({
+      method: 'POST',
+      url: `${base}/checkin`,
+      payload: {
+        lat: 10.39,
+        lng: -75.5,
+        cargoType: 'equipo',
+        checkinMediaUrl: 'data:image/png;base64,AA==',
+      },
+    });
+    expect(checkinRes.statusCode).toBe(200);
+    const ci = checkinRes.json().dispatch;
+    expect(ci.status).toBe('en_camino');
+    expect(ci.checkedInAt).toBeTruthy();
+    expect(ci.cargoType).toBe('equipo');
+    expect(ci.pickupLat).toBe(10.39);
+    expect(ci.checkinMediaUrl).toBe('data:image/png;base64,AA==');
+    expect(ci.breadcrumbs).toHaveLength(1);
+
+    await app.inject({ method: 'POST', url: `${base}/ping`, payload: { lat: 10.4, lng: -75.5 } });
+    const deliverRes = await app.inject({
+      method: 'POST',
+      url: `${base}/ping`,
+      payload: {
+        lat: 10.41,
+        lng: -75.49,
+        status: 'entregado',
+        deliveryMediaUrl: 'data:image/png;base64,BB==',
+      },
+    });
+    expect(deliverRes.statusCode).toBe(200);
+    const d = deliverRes.json().dispatch;
+    expect(d.distanceKm).toBeGreaterThan(0);
+    expect(d.durationMinutes).toBeGreaterThanOrEqual(1);
+    expect(d.deliveryMediaUrl).toBe('data:image/png;base64,BB==');
+    expect(d.breadcrumbs).toHaveLength(3);
+  });
+
+  it('limits dispatch list to the assigned driver for non-admin/bodega roles', async () => {
+    const create = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tracking/dispatches',
+      headers: authHeader,
+      payload: {
+        projectName: 'Obra Asignada',
+        driverName: 'Conductor Campo',
+        driverUserId: CAMPO_ID,
+        itemsSummary: '1x Andamio',
+      },
+    });
+    expect(create.json().dispatch.driverUserId).toBe(CAMPO_ID);
+
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'campo@silk.test', password: 'secreto123' },
+    });
+    expect(login.statusCode).toBe(200);
+    const list = await app.inject({
+      method: 'GET',
+      url: '/api/v1/tracking/dispatches',
+      headers: { authorization: `Bearer ${login.json().token}` },
+    });
+    const mine = list.json().dispatches as { driverUserId: string | null }[];
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((d) => d.driverUserId === CAMPO_ID)).toBe(true);
   });
 });

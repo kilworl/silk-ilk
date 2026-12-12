@@ -7,14 +7,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/error/failure.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/scaffold_icon.dart';
 import '../../../../core/widgets/silk_card.dart';
 import '../controllers/asset_media_controller.dart';
 import '../pages/asset_media_viewer_page.dart';
 
 /// Sección de fotos y videos reales del activo (igual a SILK Web).
 class AssetMediaSection extends ConsumerStatefulWidget {
-  const AssetMediaSection({required this.assetId, required this.assetName, required this.canEdit, super.key});
+  const AssetMediaSection({
+    required this.assetId,
+    required this.assetName,
+    required this.canEdit,
+    this.isScaffold = false,
+    super.key,
+  });
 
+  final bool isScaffold;
   final String assetId;
   final String assetName;
   final bool canEdit;
@@ -100,6 +108,10 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                 isVideo ? 'Agregar video del activo' : 'Agregar foto del activo',
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
+              if (widget.isScaffold) ...[
+                const SizedBox(height: 6),
+                const Align(alignment: Alignment.centerLeft, child: ScaffoldBadge()),
+              ],
               const SizedBox(height: 14),
               FilledButton.icon(
                 onPressed: () {
@@ -150,8 +162,18 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Text('Fotos y videos', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              Expanded(
+                child: Row(
+                  children: [
+                    const Flexible(
+                      child: Text(
+                        'Fotos y videos',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    if (widget.isScaffold) ...[const SizedBox(width: 8), const ScaffoldBadge()],
+                  ],
+                ),
               ),
               if (_uploading)
                 const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -276,6 +298,12 @@ class _AssetMediaSectionState extends ConsumerState<AssetMediaSection> {
                                 color: const Color(0xFFE2E8F0),
                                 child: const Icon(LucideIcons.imageOff, color: SilkColors.muted),
                               ),
+                            ),
+                          if (widget.isScaffold)
+                            const Positioned(
+                              right: 6,
+                              top: 6,
+                              child: ScaffoldBadge(compact: true, onDark: true),
                             ),
                           if (item.isVideo)
                             Positioned(

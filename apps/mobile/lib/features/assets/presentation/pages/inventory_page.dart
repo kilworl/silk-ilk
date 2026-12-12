@@ -7,6 +7,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../core/error/failure.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/scaffold_icon.dart';
 import '../../../../core/widgets/silk_card.dart';
 import '../../../movements/presentation/widgets/sync_banner.dart';
 import '../../domain/entities/asset.dart';
@@ -296,6 +297,9 @@ class _FilterChip extends StatelessWidget {
   );
 }
 
+bool _isScaffold(Asset asset) =>
+    asset.type == AssetType.andamio || asset.code.toUpperCase().startsWith('AND-');
+
 class _AssetTile extends StatelessWidget {
   const _AssetTile(this.asset);
 
@@ -315,7 +319,9 @@ class _AssetTile extends StatelessWidget {
             color: StatusChip.colorFor(asset.status).withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(LucideIcons.qrCode, color: StatusChip.colorFor(asset.status), size: 22),
+          child: _isScaffold(asset)
+              ? const Center(child: ScaffoldIcon(size: 30))
+              : Icon(LucideIcons.qrCode, color: StatusChip.colorFor(asset.status), size: 22),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -336,7 +342,11 @@ class _AssetTile extends StatelessWidget {
                 style: const TextStyle(color: SilkColors.muted, fontSize: 13),
               ),
               const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 6, children: [StatusChip(asset.status)]),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [StatusChip(asset.status), if (_isScaffold(asset)) const ScaffoldBadge()],
+              ),
             ],
           ),
         ),

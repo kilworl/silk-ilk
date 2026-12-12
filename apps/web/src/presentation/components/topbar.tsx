@@ -12,8 +12,8 @@ const initials = (name: string) =>
 
 export function Topbar({ user }: { user: User }) {
   return (
-    <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200/60 bg-[#f5f7fb]/80 px-4 py-3 backdrop-blur-xl md:border-b-0 md:bg-transparent md:px-8 md:pb-2 md:pt-6 md:backdrop-blur-none print:hidden">
-      <div className="flex items-center gap-2.5">
+    <header className="sticky top-0 z-50 flex items-center justify-between gap-4 border-b border-slate-200/70 bg-white/[0.98] px-4 py-3 shadow-sm backdrop-blur-xl md:px-8 md:py-4 print:hidden">
+      <div className="flex min-w-0 items-center gap-2.5">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 text-sm font-extrabold text-white shadow-md shadow-blue-600/25 md:hidden">
           S
         </span>
@@ -24,7 +24,7 @@ export function Topbar({ user }: { user: User }) {
           </span>
         </div>
       </div>
-      <div className="flex items-center gap-2.5 md:gap-3">
+      <div className="flex shrink-0 items-center gap-2.5 md:gap-3">
         <NotificationsBell />
         <RolePill role={user.role} />
         <div className="flex items-center gap-2">

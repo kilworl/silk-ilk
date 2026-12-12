@@ -60,47 +60,6 @@ interface LiveReportData {
   avgSlaMinutes: number | null;
 }
 
-const SAMPLE_RAW_TEXT = `FERRETERIA INDUSTRIAL DEL CARIBE S.A.S.
-REMISION: REM-45102
-FECHA: ${new Date().toISOString().slice(0, 10)}
-FRENTE: Yara Planta Urea
-20 und Disco de desbaste metal 4-1/2" x 1/4" Dewalt
-12 par Guante anticorte nivel 5 palma nitrilo talla L
-4 rollo Cinta demarcacion peligro amarillo/negro x 200m`;
-
-const SAMPLE_OCR_RESULT: OcrExtractionResult = {
-  fileName: 'remision_ferreteria_caribe_45102.jpg',
-  supplier: 'Ferretería Industrial del Caribe S.A.S.',
-  remisionNumber: 'REM-45102',
-  date: new Date().toISOString().slice(0, 10),
-  frontDetected: 'Yara Planta Urea',
-  overallConfidence: 94.6,
-  engine: 'Tesseract.js (spa · Open Source local)',
-  items: [
-    {
-      sku: 'DIS-DES-45',
-      description: 'Disco de desbaste metal 4-1/2" x 1/4" Dewalt',
-      qty: 20,
-      unit: 'und',
-      confidence: 96,
-    },
-    {
-      sku: 'GUA-KVL-L',
-      description: 'Guante anticorte nivel 5 palma nitrilo talla L',
-      qty: 12,
-      unit: 'par',
-      confidence: 95,
-    },
-    {
-      sku: 'CIN-PEL-200',
-      description: 'Cinta demarcación peligro amarillo/negro x 200m',
-      qty: 4,
-      unit: 'rollo',
-      confidence: 92,
-    },
-  ],
-};
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -373,8 +332,8 @@ export function ReportsOcrPanel({
   const [ocrRunning, setOcrRunning] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ocrStatusLabel, setOcrStatusLabel] = useState('');
-  const [rawOcrText, setRawOcrText] = useState(SAMPLE_RAW_TEXT);
-  const [ocrResult, setOcrResult] = useState<OcrExtractionResult | null>(SAMPLE_OCR_RESULT);
+  const [rawOcrText, setRawOcrText] = useState('');
+  const [ocrResult, setOcrResult] = useState<OcrExtractionResult | null>(null);
   const [savingToDb, setSavingToDb] = useState(false);
   const [imported, setImported] = useState(false);
 
@@ -777,7 +736,7 @@ export function ReportsOcrPanel({
       const parsed = parseOcrRawText(
         extractedText,
         file.name,
-        fronts[0]?.name ?? 'Yara Planta Urea',
+        fronts[0]?.name ?? '',
         data.confidence ?? 0,
       );
       setOcrResult(parsed);
@@ -800,7 +759,7 @@ export function ReportsOcrPanel({
       parseOcrRawText(
         nextText,
         prev?.fileName ?? 'remision_editada.jpg',
-        prev?.frontDetected ?? fronts[0]?.name ?? 'Yara Planta Urea',
+        prev?.frontDetected ?? fronts[0]?.name ?? '',
         prev?.overallConfidence ?? 90,
       ),
     );

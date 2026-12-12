@@ -181,8 +181,62 @@ export interface GpsBreadcrumb {
   speedKmh?: number | null;
 }
 
+export type CargoType = 'andamio' | 'herramienta' | 'equipo' | 'material';
+
+export const CARGO_META: Record<CargoType, { label: string; emoji: string }> = {
+  andamio: { label: 'Andamios', emoji: '🏗️' },
+  herramienta: { label: 'Herramientas', emoji: '🔧' },
+  equipo: { label: 'Equipos', emoji: '⚙️' },
+  material: { label: 'Materiales', emoji: '📦' },
+};
+
+export function normalizeCargoType(raw: unknown): CargoType {
+  const value = (typeof raw === 'string' ? raw : '').trim().toLowerCase();
+  if (value.startsWith('herramient') || value === 'tool' || value === 'tools') return 'herramienta';
+  if (value.startsWith('equip')) return 'equipo';
+  if (value.startsWith('material')) return 'material';
+  return 'andamio';
+}
+
+/** Haversine distance in km between two points. */
+export function haversineKm(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+export function pathDistanceKm(points: ReadonlyArray<{ lat: number; lng: number }>): number {
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const prev = points[i - 1];
+    const cur = points[i];
+    if (prev && cur) total += haversineKm(prev, cur);
+  }
+  return total;
+}
+
+export function isDeliveredStatus(status: string): boolean {
+  const s = status.toLowerCase();
+  return s === 'entregado' || s === 'delivered';
+}
+
 export interface LiveTrackingDispatch {
   id: string;
+  cargoType: CargoType;
+  pickupLocation: string | null;
+  pickupLat: number | null;
+  pickupLng: number | null;
+  checkedInAt: string | null;
+  checkinMediaUrl: string | null;
+  deliveryMediaUrl: string | null;
+  distanceKm: number | null;
+  durationMinutes: number | null;
   code: string;
   trackingToken: string;
   driverName: string;
@@ -274,6 +328,15 @@ export function normalizeDispatch(raw: Record<string, unknown>): LiveTrackingDis
 
   return {
     id,
+    cargoType: normalizeCargoType(raw.cargoType ?? raw.cargo),
+    pickupLocation: readString(raw.pickupLocation),
+    pickupLat: readNumber(raw.pickupLat),
+    pickupLng: readNumber(raw.pickupLng),
+    checkedInAt: readString(raw.checkedInAt),
+    checkinMediaUrl: readString(raw.checkinMediaUrl),
+    deliveryMediaUrl: readString(raw.deliveryMediaUrl),
+    distanceKm: readNumber(raw.distanceKm),
+    durationMinutes: readNumber(raw.durationMinutes),
     code:
       readString(raw.code) ??
       (token ? `DSP-${token.slice(0, 6).toUpperCase()}` : `DSP-${id.slice(0, 6).toUpperCase()}`),
@@ -373,6 +436,12 @@ export function formatDispatchStatus(status: string): {
     return {
       label: 'En camino',
       badgeClass: 'bg-blue-100 text-blue-800 ring-1 ring-blue-600/20',
+    };
+  }
+  if (normalized === 'pendiente_checkin') {
+    return {
+      label: 'Pendiente de check-in',
+      badgeClass: 'bg-slate-100 text-slate-700 ring-1 ring-slate-300',
     };
   }
   if (normalized === 'retrasado' || normalized === 'delayed') {

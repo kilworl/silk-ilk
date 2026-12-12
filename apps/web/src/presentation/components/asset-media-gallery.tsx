@@ -11,6 +11,7 @@ import {
 } from '@/presentation/actions/asset-media-actions';
 import { formatDateTime } from '@/presentation/components/format';
 import { Card } from '@/presentation/components/ui/card';
+import { ScaffoldBadge, isScaffoldAsset } from '@/presentation/components/ui/scaffold-icon';
 
 const ALLOWED_TYPES = new Set([
   'image/jpeg',
@@ -26,11 +27,21 @@ const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 interface Props {
   assetId: string;
   assetName: string;
+  assetCode?: string;
+  assetType?: string;
   canEdit: boolean;
   initialItems: AssetMediaView[];
 }
 
-export function AssetMediaGallery({ assetId, assetName, canEdit, initialItems }: Props) {
+export function AssetMediaGallery({
+  assetId,
+  assetName,
+  assetCode,
+  assetType,
+  canEdit,
+  initialItems,
+}: Props) {
+  const scaffold = isScaffoldAsset({ code: assetCode, type: assetType, name: assetName });
   const [items, setItems] = useState<AssetMediaView[]>(initialItems);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -219,6 +230,12 @@ export function AssetMediaGallery({ assetId, assetName, canEdit, initialItems }:
                       className="h-full w-full object-cover transition group-hover:scale-105"
                     />
                   )}
+                  {scaffold && (
+                    <ScaffoldBadge
+                      label="Andamio · Evidencia"
+                      className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] shadow-sm"
+                    />
+                  )}
                 </button>
                 <div className="flex items-center justify-between gap-2 bg-white px-2.5 py-2">
                   <div className="min-w-0">
@@ -276,6 +293,13 @@ export function AssetMediaGallery({ assetId, assetName, canEdit, initialItems }:
               </button>
             </div>
             <div className="flex max-h-[78vh] items-center justify-center bg-black">
+              {scaffold && (
+                <ScaffoldBadge
+                  size="md"
+                  label="Andamio · Evidencia"
+                  className="absolute bottom-3 left-3 z-10 shadow-md"
+                />
+              )}
               {active.kind === 'video' ? (
                 <video
                   src={active.url}

@@ -11,6 +11,8 @@ export interface TrackingBreadcrumb {
 }
 
 export type DispatchPurpose = 'traslado' | 'mantenimiento' | 'compra' | 'entrega';
+export type DispatchCargoType = 'andamio' | 'herramienta' | 'equipo' | 'material';
+export type DispatchInitialStatus = 'pendiente_checkin' | 'en_camino';
 
 export interface LiveDispatch {
   id: string;
@@ -18,9 +20,19 @@ export interface LiveDispatch {
   code: string;
   projectName: string;
   driverName: string;
+  driverUserId: string | null;
   driverType: string;
   vehicle: string;
   purpose: DispatchPurpose;
+  cargoType: DispatchCargoType;
+  pickupLocation: string;
+  pickupLat: number | null;
+  pickupLng: number | null;
+  checkedInAt: string | null;
+  checkinMediaUrl: string | null;
+  deliveryMediaUrl: string | null;
+  distanceKm: number;
+  durationMinutes: number | null;
   itemsSummary: string;
   status: string;
   slaMinutes: number;
@@ -42,12 +54,25 @@ export interface CreateLiveDispatchInput {
   tenantId?: string;
   projectName: string;
   driverName: string;
+  driverUserId?: string;
   driverType?: string;
   vehicle?: string;
   purpose?: DispatchPurpose;
+  cargoType?: DispatchCargoType;
+  pickupLocation?: string;
+  initialStatus?: DispatchInitialStatus;
   itemsSummary: string;
   slaMinutes?: number;
   trackingToken?: string;
+}
+
+export interface CheckInDispatchInput {
+  lat?: number;
+  lng?: number;
+  pickupLocation?: string;
+  cargoType?: string;
+  checkinMediaUrl?: string;
+  driverName?: string;
 }
 
 export interface RecordPingInput {
@@ -58,6 +83,7 @@ export interface RecordPingInput {
   status?: string;
   note?: string;
   signatureDataUrl?: string;
+  deliveryMediaUrl?: string;
 }
 
 interface LiveDispatchRow {
@@ -66,9 +92,19 @@ interface LiveDispatchRow {
   code: string;
   project_name: string;
   driver_name: string;
+  driver_user_id: string | null;
   driver_type: string;
   vehicle: string;
   purpose: string | null;
+  cargo_type: string | null;
+  pickup_location: string | null;
+  pickup_lat: number | null;
+  pickup_lng: number | null;
+  checked_in_at: Date | string | null;
+  checkin_media_url: string | null;
+  delivery_media_url: string | null;
+  distance_km: number | null;
+  duration_minutes: number | null;
   items_summary: string;
   status: string;
   sla_minutes: number;
@@ -84,7 +120,9 @@ interface LiveDispatchRow {
   delivered_at: Date | string | null;
 }
 
-const MAX_BREADCRUMBS = 50;
+const MAX_BREADCRUMBS = 200;
+const DEFAULT_PICKUP_LOCATION = 'Bodega Central Mamonal';
+const EARTH_RADIUS_KM = 6371;
 
 const CREATE_TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS live_dispatches (
@@ -96,6 +134,15 @@ CREATE TABLE IF NOT EXISTS live_dispatches (
   driver_type TEXT NOT NULL DEFAULT 'bodeguero',
   vehicle TEXT NOT NULL DEFAULT 'camioneta',
   purpose TEXT NOT NULL DEFAULT 'entrega',
+  cargo_type TEXT NOT NULL DEFAULT 'andamio',
+  pickup_location TEXT NOT NULL DEFAULT 'Bodega Central Mamonal',
+  pickup_lat DOUBLE PRECISION,
+  pickup_lng DOUBLE PRECISION,
+  checked_in_at TIMESTAMPTZ,
+  checkin_media_url TEXT,
+  delivery_media_url TEXT,
+  distance_km DOUBLE PRECISION NOT NULL DEFAULT 0,
+  duration_minutes INTEGER,
   items_summary TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'en_camino',
   sla_minutes INTEGER NOT NULL DEFAULT 60,
@@ -114,7 +161,17 @@ CREATE TABLE IF NOT EXISTS live_dispatches (
 
 const ALTER_TABLE_SQL = `
 ALTER TABLE live_dispatches
-ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'entrega';
+  ADD COLUMN IF NOT EXISTS driver_user_id TEXT,
+  ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'entrega',
+  ADD COLUMN IF NOT EXISTS cargo_type TEXT NOT NULL DEFAULT 'andamio',
+  ADD COLUMN IF NOT EXISTS pickup_location TEXT NOT NULL DEFAULT 'Bodega Central Mamonal',
+  ADD COLUMN IF NOT EXISTS pickup_lat DOUBLE PRECISION,
+  ADD COLUMN IF NOT EXISTS pickup_lng DOUBLE PRECISION,
+  ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS checkin_media_url TEXT,
+  ADD COLUMN IF NOT EXISTS delivery_media_url TEXT,
+  ADD COLUMN IF NOT EXISTS distance_km DOUBLE PRECISION NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS duration_minutes INTEGER;
 `;
 
 const normalizePurpose = (value: string | null | undefined): DispatchPurpose => {
@@ -122,6 +179,48 @@ const normalizePurpose = (value: string | null | undefined): DispatchPurpose => 
     return value;
   }
   return 'entrega';
+};
+
+const normalizeCargoType = (value: string | null | undefined): DispatchCargoType => {
+  if (value === 'herramienta' || value === 'equipo' || value === 'material') {
+    return value;
+  }
+  return 'andamio';
+};
+
+const normalizeInitialStatus = (value: string | null | undefined): DispatchInitialStatus => {
+  if (value === 'pendiente_checkin') {
+    return 'pendiente_checkin';
+  }
+  return 'en_camino';
+};
+
+const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
+
+export const haversineDistanceKm = (
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number => {
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_KM * c;
+};
+
+export const calculateBreadcrumbsDistanceKm = (breadcrumbs: TrackingBreadcrumb[]): number => {
+  if (breadcrumbs.length < 2) return 0;
+  let totalKm = 0;
+  for (let i = 1; i < breadcrumbs.length; i += 1) {
+    const prev = breadcrumbs[i - 1]!;
+    const curr = breadcrumbs[i]!;
+    totalKm += haversineDistanceKm(prev.lat, prev.lng, curr.lat, curr.lng);
+  }
+  return Math.round(totalKm * 100) / 100;
 };
 
 const toIso = (value: Date | string | null | undefined): string | null => {
@@ -150,9 +249,19 @@ const mapRow = (row: LiveDispatchRow): LiveDispatch => ({
   code: row.code,
   projectName: row.project_name,
   driverName: row.driver_name,
+  driverUserId: row.driver_user_id ?? null,
   driverType: row.driver_type,
   vehicle: row.vehicle,
   purpose: normalizePurpose(row.purpose),
+  cargoType: normalizeCargoType(row.cargo_type),
+  pickupLocation: row.pickup_location ?? DEFAULT_PICKUP_LOCATION,
+  pickupLat: row.pickup_lat == null ? null : Number(row.pickup_lat),
+  pickupLng: row.pickup_lng == null ? null : Number(row.pickup_lng),
+  checkedInAt: toIso(row.checked_in_at),
+  checkinMediaUrl: row.checkin_media_url ?? null,
+  deliveryMediaUrl: row.delivery_media_url ?? null,
+  distanceKm: row.distance_km == null ? 0 : Number(row.distance_km),
+  durationMinutes: row.duration_minutes == null ? null : Number(row.duration_minutes),
   itemsSummary: row.items_summary,
   status: row.status,
   slaMinutes: Number(row.sla_minutes),
@@ -189,14 +298,17 @@ export class LiveTrackingStore {
     await this.tableReady;
   }
 
-  async listDispatches(): Promise<LiveDispatch[]> {
+  async listDispatches(filter: { driverUserId?: string } = {}): Promise<LiveDispatch[]> {
     if (!this.pool) {
-      return [...this.memory.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return [...this.memory.values()]
+        .filter((d) => !filter.driverUserId || d.driverUserId === filter.driverUserId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
 
     await this.ensureTable();
     const { rows } = await this.pool.query<LiveDispatchRow>(
-      'SELECT * FROM live_dispatches ORDER BY created_at DESC',
+      'SELECT * FROM live_dispatches WHERE ($1::text IS NULL OR driver_user_id = $1) ORDER BY created_at DESC',
+      [filter.driverUserId ?? null],
     );
     return rows.map(mapRow);
   }
@@ -210,6 +322,9 @@ export class LiveTrackingStore {
     const vehicle = input.vehicle ?? 'camioneta';
     const purpose = normalizePurpose(input.purpose);
     const slaMinutes = input.slaMinutes ?? 60;
+    const cargoType = normalizeCargoType(input.cargoType);
+    const pickupLocation = input.pickupLocation?.trim() || DEFAULT_PICKUP_LOCATION;
+    const initialStatus = normalizeInitialStatus(input.initialStatus);
     const nowIso = new Date().toISOString();
 
     if (!this.pool) {
@@ -219,11 +334,21 @@ export class LiveTrackingStore {
         code,
         projectName: input.projectName,
         driverName: input.driverName,
+        driverUserId: input.driverUserId ?? null,
         driverType,
         vehicle,
         purpose,
+        cargoType,
+        pickupLocation,
+        pickupLat: null,
+        pickupLng: null,
+        checkedInAt: null,
+        checkinMediaUrl: null,
+        deliveryMediaUrl: null,
+        distanceKm: 0,
+        durationMinutes: null,
         itemsSummary: input.itemsSummary,
-        status: 'en_camino',
+        status: initialStatus,
         slaMinutes,
         trackingToken,
         lastLat: null,
@@ -244,9 +369,9 @@ export class LiveTrackingStore {
     const { rows } = await this.pool.query<LiveDispatchRow>(
       `INSERT INTO live_dispatches (
         id, tenant_id, code, project_name, driver_name, driver_type, vehicle, purpose,
-        items_summary, status, sla_minutes, tracking_token
+        cargo_type, pickup_location, items_summary, status, sla_minutes, tracking_token, driver_user_id
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'en_camino', $10, $11)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
       RETURNING *`,
       [
         id,
@@ -257,9 +382,13 @@ export class LiveTrackingStore {
         driverType,
         vehicle,
         purpose,
+        cargoType,
+        pickupLocation,
         input.itemsSummary,
+        initialStatus,
         slaMinutes,
         trackingToken,
+        input.driverUserId ?? null,
       ],
     );
     return mapRow(rows[0]!);
@@ -291,6 +420,7 @@ export class LiveTrackingStore {
     const nextSignature = ping.signatureDataUrl ?? existing.signatureDataUrl;
     const nextDeliveredAt =
       nextStatus === 'entregado' ? (existing.deliveredAt ?? nowIso) : existing.deliveredAt;
+    const nextDeliveryMedia = ping.deliveryMediaUrl ?? existing.deliveryMediaUrl;
 
     let nextBreadcrumbs = existing.breadcrumbs;
     if (ping.lat !== undefined && ping.lng !== undefined) {
@@ -304,10 +434,22 @@ export class LiveTrackingStore {
       };
       nextBreadcrumbs = [...existing.breadcrumbs, point].slice(-MAX_BREADCRUMBS);
     }
+    const nextDistanceKm = calculateBreadcrumbsDistanceKm(nextBreadcrumbs);
+    let nextDuration = existing.durationMinutes;
+    if (nextStatus === 'entregado' && nextDeliveredAt && nextDuration == null) {
+      const startMs = new Date(existing.checkedInAt ?? existing.createdAt).getTime();
+      nextDuration = Math.max(
+        1,
+        Math.round((new Date(nextDeliveredAt).getTime() - startMs) / 60000),
+      );
+    }
 
     if (!this.pool) {
       const updated: LiveDispatch = {
         ...existing,
+        distanceKm: nextDistanceKm,
+        durationMinutes: nextDuration,
+        deliveryMediaUrl: nextDeliveryMedia,
         lastLat: nextLat,
         lastLng: nextLng,
         lastAccuracy: nextAccuracy,
@@ -333,7 +475,10 @@ export class LiveTrackingStore {
            breadcrumbs = $7::jsonb,
            status = $8,
            signature_data_url = $9,
-           delivered_at = $10::timestamptz
+           delivered_at = $10::timestamptz,
+            distance_km = $11,
+            duration_minutes = $12,
+            delivery_media_url = $13
        WHERE tracking_token = $1
        RETURNING *`,
       [
@@ -347,6 +492,98 @@ export class LiveTrackingStore {
         nextStatus,
         nextSignature,
         nextDeliveredAt,
+        nextDistanceKm,
+        nextDuration,
+        nextDeliveryMedia,
+      ],
+    );
+    return rows[0] ? mapRow(rows[0]) : null;
+  }
+
+  async checkInDispatch(token: string, input: CheckInDispatchInput): Promise<LiveDispatch | null> {
+    const existing = await this.getByToken(token);
+    if (!existing) return null;
+
+    const nowIso = new Date().toISOString();
+    const hasPoint = input.lat !== undefined && input.lng !== undefined;
+    const pickupLat = hasPoint ? input.lat! : existing.pickupLat;
+    const pickupLng = hasPoint ? input.lng! : existing.pickupLng;
+    const pickupLocation = input.pickupLocation?.trim() || existing.pickupLocation;
+    const cargoType = input.cargoType ? normalizeCargoType(input.cargoType) : existing.cargoType;
+    const checkinMediaUrl = input.checkinMediaUrl ?? existing.checkinMediaUrl;
+    const driverName = input.driverName?.trim() || existing.driverName;
+    const checkedInAt = nowIso;
+
+    let breadcrumbs = existing.breadcrumbs;
+    if (hasPoint) {
+      breadcrumbs = [
+        ...existing.breadcrumbs,
+        {
+          lat: input.lat!,
+          lng: input.lng!,
+          accuracy: null,
+          speedKmh: null,
+          note: 'check-in',
+          at: nowIso,
+        },
+      ].slice(-MAX_BREADCRUMBS);
+    }
+    const lastLat = hasPoint ? input.lat! : existing.lastLat;
+    const lastLng = hasPoint ? input.lng! : existing.lastLng;
+    const distanceKm = calculateBreadcrumbsDistanceKm(breadcrumbs);
+
+    if (!this.pool) {
+      const updated: LiveDispatch = {
+        ...existing,
+        driverName,
+        status: 'en_camino',
+        checkedInAt,
+        pickupLat,
+        pickupLng,
+        pickupLocation,
+        cargoType,
+        checkinMediaUrl,
+        lastLat,
+        lastLng,
+        lastPingAt: nowIso,
+        breadcrumbs,
+        distanceKm,
+      };
+      this.memory.set(token, updated);
+      return updated;
+    }
+
+    await this.ensureTable();
+    const { rows } = await this.pool.query<LiveDispatchRow>(
+      `UPDATE live_dispatches
+       SET driver_name = $2,
+           status = 'en_camino',
+           checked_in_at = $3::timestamptz,
+           pickup_lat = $4,
+           pickup_lng = $5,
+           pickup_location = $6,
+           cargo_type = $7,
+           checkin_media_url = $8,
+           last_lat = $9,
+           last_lng = $10,
+           last_ping_at = $3::timestamptz,
+           breadcrumbs = $11::jsonb,
+           distance_km = $12
+       WHERE tracking_token = $1
+       RETURNING *`,
+      [
+        token,
+        driverName,
+        checkedInAt,
+        pickupLat,
+        pickupLng,
+        pickupLocation,
+        cargoType,
+        checkinMediaUrl,
+        lastLat,
+        lastLng,
+        JSON.stringify(breadcrumbs),
+        distanceKm,
       ],
     );
     return rows[0] ? mapRow(rows[0]) : null;

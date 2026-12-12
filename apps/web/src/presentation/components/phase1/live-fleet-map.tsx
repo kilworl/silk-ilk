@@ -4,10 +4,13 @@ import 'leaflet/dist/leaflet.css';
 import type * as LeafletTypes from 'leaflet';
 import { Crosshair, Globe2, Loader2, Radio } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { scaffoldSvgMarkup } from '../ui/scaffold-icon';
 import {
+  CARGO_META,
   computeElapsedMinutes,
   formatDispatchStatus,
   formatRelativePing,
+  isDeliveredStatus,
   MAMONAL_DEFAULT_COORDS,
   MAMONAL_SITES,
   PURPOSE_META,
@@ -19,6 +22,8 @@ interface LiveFleetMapProps {
   selectedDispatchId: string | null;
   onSelectDispatch: (id: string) => void;
   nowMs: number;
+  /** Bumps whenever the parent wants the map to zoom to the selected route. */
+  fitRouteSignal?: number;
 }
 
 const escapeHtml = (value: string): string =>
@@ -54,6 +59,7 @@ export function LiveFleetMap({
   selectedDispatchId,
   onSelectDispatch,
   nowMs,
+  fitRouteSignal = 0,
 }: LiveFleetMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletRef = useRef<typeof LeafletTypes | null>(null);
@@ -179,6 +185,7 @@ export function LiveFleetMap({
       const lat = dispatch.lastLat ?? MAMONAL_DEFAULT_COORDS.lat;
       const lng = dispatch.lastLng ?? MAMONAL_DEFAULT_COORDS.lng;
       const isSelected = selectedDispatch?.id === dispatch.id;
+      if (isDeliveredStatus(dispatch.status) && !isSelected) return;
       const color = resolveDriverColor(dispatch.status);
       const purposeInfo = PURPOSE_META[dispatch.purpose];
       const statusInfo = formatDispatchStatus(dispatch.status);
@@ -201,7 +208,11 @@ export function LiveFleetMap({
             }px;border-radius:9999px;background:${color.bg};border:3px solid #ffffff;box-shadow:0 4px 12px rgba(15,23,42,0.32);display:flex;align-items:center;justify-content:center;font-size:${
               isSelected ? 15 : 13
             }px;transition:all 0.2s;">
-              <span>${purposeInfo.emoji}</span>
+              ${
+                dispatch.cargoType === 'andamio'
+                  ? scaffoldSvgMarkup(isSelected ? 22 : 18, '#ffffff', '#fde68a')
+                  : `<span>${purposeInfo.emoji}</span>`
+              }
             </div>
           </div>
         `,
@@ -218,6 +229,9 @@ export function LiveFleetMap({
           </div>
           <div style="margin-top:2px;font-size:11px;color:#475569;">
             ${purposeInfo.emoji} <strong>${escapeHtml(purposeInfo.shortLabel)}</strong> · ${escapeHtml(dispatch.plate)}
+          </div>
+          <div style="margin-top:2px;font-size:11px;color:#92400e;font-weight:600;">
+            ${CARGO_META[dispatch.cargoType].emoji} ${escapeHtml(CARGO_META[dispatch.cargoType].label)}
           </div>
           <div style="margin-top:6px;padding-top:6px;border-top:1px solid #e2e8f0;font-size:11px;color:#334155;">
             <div><strong>Destino:</strong> ${escapeHtml(dispatch.destination)}</div>
@@ -241,39 +255,65 @@ export function LiveFleetMap({
 
       driverMarkersRef.current.set(dispatch.id, marker);
 
-      // Draw dashed GPS trail polyline for the selected driver
-      if (isSelected && dispatch.breadcrumbs.length > 0) {
+      // Full travelled route (breadcrumbs) for the selected dispatch
+      if (isSelected) {
         const trailCoords: [number, number][] = dispatch.breadcrumbs.map((pt) => [pt.lat, pt.lng]);
+        if (dispatch.pickupLat !== null && dispatch.pickupLng !== null) {
+          const first = trailCoords[0];
+          if (!first || first[0] !== dispatch.pickupLat || first[1] !== dispatch.pickupLng) {
+            trailCoords.unshift([dispatch.pickupLat, dispatch.pickupLng]);
+          }
+        }
         const lastPt = trailCoords[trailCoords.length - 1];
-        if (!lastPt || lastPt[0] !== lat || lastPt[1] !== lng) {
-          trailCoords.push([lat, lng]);
+        if (dispatch.lastLat !== null && dispatch.lastLng !== null) {
+          if (!lastPt || lastPt[0] !== lat || lastPt[1] !== lng) trailCoords.push([lat, lng]);
         }
 
         if (trailCoords.length >= 2) {
           L.polyline(trailCoords, {
-            color: color.bg,
-            weight: 3.5,
-            opacity: 0.85,
-            dashArray: '8, 7',
+            color: '#ffffff',
+            weight: 8,
+            opacity: 0.9,
             lineCap: 'round',
+            lineJoin: 'round',
+          }).addTo(trailLayer);
+          L.polyline(trailCoords, {
+            color: color.bg,
+            weight: 4.5,
+            opacity: 0.95,
+            lineCap: 'round',
+            lineJoin: 'round',
           }).addTo(trailLayer);
 
           const startPt = trailCoords[0];
           if (startPt) {
             L.circleMarker(startPt, {
-              radius: 5,
+              radius: 6,
               color: '#ffffff',
               weight: 2,
               fillColor: color.bg,
               fillOpacity: 1,
             })
-              .bindTooltip('Inicio de ruta GPS', { direction: 'top' })
+              .bindTooltip(dispatch.pickupLocation ?? 'Inicio de ruta GPS', { direction: 'top' })
               .addTo(trailLayer);
           }
         }
       }
     });
   }, [dispatches, selectedDispatch?.id, mapReady, nowMs, onSelectDispatch]);
+
+  useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!mapReady || !L || !map || fitRouteSignal === 0 || !selectedDispatch) return;
+    const pts: [number, number][] = selectedDispatch.breadcrumbs.map((pt) => [pt.lat, pt.lng]);
+    if (selectedDispatch.lastLat !== null && selectedDispatch.lastLng !== null) {
+      pts.push([selectedDispatch.lastLat, selectedDispatch.lastLng]);
+    }
+    if (pts.length === 0) return;
+    map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 16 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitRouteSignal, mapReady]);
 
   const handleFitMamonal = useCallback(() => {
     const L = leafletRef.current;
@@ -304,12 +344,10 @@ export function LiveFleetMap({
     }
   }, [selectedDispatch]);
 
-  const activeDriversCount = dispatches.filter(
-    (d) => d.status.toLowerCase() !== 'entregado',
-  ).length;
+  const activeDriversCount = dispatches.filter((d) => !isDeliveredStatus(d.status)).length;
 
   return (
-    <div className="silk-leaflet-container relative overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-100 shadow-sm">
+    <div className="silk-leaflet-container relative isolate z-0 max-w-full overflow-hidden rounded-2xl border border-slate-200/90 bg-slate-100 shadow-sm">
       {/* Map canvas */}
       <div ref={containerRef} className="h-[340px] w-full sm:h-[420px] lg:h-[480px]" />
 
@@ -323,34 +361,34 @@ export function LiveFleetMap({
         </div>
       )}
 
-      {/* Top-left live fleet badge */}
-      <div className="pointer-events-none absolute left-3 top-3 z-[400] flex flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 px-3 py-1.5 text-[11px] font-semibold text-white shadow-md backdrop-blur">
-          <Radio className="h-3.5 w-3.5 animate-pulse text-emerald-400" aria-hidden />
-          {activeDriversCount} en ruta · {MAMONAL_SITES.length - 1} frentes Mamonal
+      {/* Top overlay: fleet badge + map controls (single wrapping row, never overlapping) */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-[400] flex flex-wrap items-start justify-between gap-1.5">
+        <span className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-900/90 px-3 py-1.5 text-[11px] font-semibold text-white shadow-md backdrop-blur">
+          <Radio className="h-3.5 w-3.5 shrink-0 animate-pulse text-emerald-400" aria-hidden />
+          <span className="truncate">
+            {activeDriversCount} en ruta · {MAMONAL_SITES.length - 1} frentes
+          </span>
         </span>
-      </div>
-
-      {/* Top-right floating map controls */}
-      <div className="absolute right-3 top-3 z-[400] flex flex-wrap justify-end gap-1.5">
-        <button
-          type="button"
-          onClick={handleFitMamonal}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 shadow-md backdrop-blur transition hover:bg-slate-50"
-        >
-          <Globe2 className="h-3.5 w-3.5 text-blue-600" aria-hidden />
-          Ver todo Mamonal
-        </button>
-        {selectedDispatch && (
+        <div className="pointer-events-auto flex flex-wrap justify-end gap-1.5">
           <button
             type="button"
-            onClick={handleCenterSelected}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md transition hover:bg-blue-500"
+            onClick={handleFitMamonal}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 shadow-md backdrop-blur transition hover:bg-slate-50"
           >
-            <Crosshair className="h-3.5 w-3.5" aria-hidden />
-            Centrar en seleccionado
+            <Globe2 className="h-3.5 w-3.5 shrink-0 text-blue-600" aria-hidden />
+            Ver todo Mamonal
           </button>
-        )}
+          {selectedDispatch && (
+            <button
+              type="button"
+              onClick={handleCenterSelected}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-blue-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-md transition hover:bg-blue-500"
+            >
+              <Crosshair className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              Centrar
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Bottom-left compact legend */}
@@ -366,6 +404,10 @@ export function LiveFleetMap({
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-blue-600" aria-hidden />
           Entregado
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-1 w-4 rounded-full bg-slate-500" aria-hidden />
+          Ruta recorrida
         </span>
       </div>
     </div>
