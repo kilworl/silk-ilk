@@ -3,7 +3,8 @@ import { assetQrPayload, isAssetStatus, isAssetType } from '@/domain/asset';
 import {
   canExport,
   canManageAssets,
-  canManageCatalog,
+  canManageUsers,
+  canViewOperations,
   canRegisterMovements,
 } from '@/domain/catalog';
 import { wasRegisteredOffline } from '@/domain/movement';
@@ -22,15 +23,20 @@ describe('dominio web', () => {
     expect(isAssetType(undefined)).toBe(false);
   });
 
-  it('asigna permisos de gestión, movimientos y exportación por rol', () => {
-    expect(canManageAssets('admin')).toBe(true);
-    expect(canManageAssets('campo')).toBe(false);
-    expect(canManageCatalog('admin')).toBe(true);
-    expect(canManageCatalog('bodega')).toBe(false);
-    expect(canRegisterMovements('campo')).toBe(true);
-    expect(canRegisterMovements('cliente')).toBe(false);
-    expect(canExport('cliente')).toBe(true);
-    expect(canExport('campo')).toBe(false);
+  it('decide lo que se puede hacer por los permisos asignados, no por el rol', () => {
+    const bodega = { permissions: ['asset:create', 'movement:create', 'asset:export'] };
+    const campoConDespachos = { permissions: ['movement:create', 'dispatch:drive'] };
+    const sinPermisos = { permissions: [] };
+    expect(canManageAssets(bodega)).toBe(true);
+    expect(canManageAssets(campoConDespachos)).toBe(false);
+    expect(canManageUsers({ permissions: ['user:manage'] })).toBe(true);
+    expect(canManageUsers(bodega)).toBe(false);
+    expect(canRegisterMovements(campoConDespachos)).toBe(true);
+    expect(canRegisterMovements(sinPermisos)).toBe(false);
+    expect(canExport(bodega)).toBe(true);
+    expect(canExport(campoConDespachos)).toBe(false);
+    expect(canViewOperations(campoConDespachos)).toBe(true);
+    expect(canViewOperations(sinPermisos)).toBe(false);
   });
 
   it('detecta movimientos sincronizados desde la cola offline', () => {
@@ -80,8 +86,8 @@ describe('dominio web: carga masiva y auditoría', () => {
     expect(changesOf(entry).map((c) => c.field)).toEqual(['active', 'code']);
     expect(changesOf(entry)[0]).toEqual({ field: 'active', before: 'true', after: 'false' });
     expect(describeEntity(entry)).toBe('OBR-001');
-    expect(canViewAudit('admin')).toBe(true);
-    expect(canViewAudit('bodega')).toBe(false);
+    expect(canViewAudit({ permissions: ['audit:read'] })).toBe(true);
+    expect(canViewAudit({ permissions: ['asset:read'] })).toBe(false);
   });
 });
 
@@ -114,9 +120,7 @@ describe('dominio del rediseño v2', () => {
 
   it('las alertas siguen el mismo permiso que la API', async () => {
     const { canViewAlerts } = await import('@/domain/catalog');
-    expect(canViewAlerts('admin')).toBe(true);
-    expect(canViewAlerts('bodega')).toBe(true);
-    expect(canViewAlerts('campo')).toBe(false);
-    expect(canViewAlerts('cliente')).toBe(false);
+    expect(canViewAlerts({ permissions: ['alert:read'] })).toBe(true);
+    expect(canViewAlerts({ permissions: ['asset:read'] })).toBe(false);
   });
 });

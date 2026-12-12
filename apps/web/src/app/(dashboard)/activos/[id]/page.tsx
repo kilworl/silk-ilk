@@ -60,7 +60,7 @@ export default async function AssetPage({ params, searchParams }: PageProps<'/ac
         title={asset.name}
         description={asset.code}
         actions={
-          canExport(container.session.user.role) ? (
+          canExport(container.session.user) ? (
             <ExportLinks hrefBase={`/api/export/activos/${asset.id}`} />
           ) : undefined
         }
@@ -103,10 +103,10 @@ export default async function AssetPage({ params, searchParams }: PageProps<'/ac
       <AssetMediaGallery
         assetId={asset.id}
         assetName={asset.name}
-        canEdit={canRegisterMovements(container.session.user.role)}
+        canEdit={canRegisterMovements(container.session.user)}
         initialItems={mediaItems}
       />
-      {canRegisterMovements(container.session.user.role) && (
+      {canRegisterMovements(container.session.user) && (
         <RegisterMovementForm
           assetId={asset.id}
           allowed={detail.allowedMovements}

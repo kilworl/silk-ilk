@@ -1,7 +1,7 @@
 import { Building2, MapPin } from 'lucide-react';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { canManageCatalog } from '@/domain/catalog';
+import { canManageProjects } from '@/domain/catalog';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
 import { toggleProjectAction } from '@/presentation/actions/catalog-actions';
 import { PageHeader } from '@/presentation/components/page-header';
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Frentes de obra' };
 
 export default async function ProjectsPage() {
   const container = await getContainer();
-  if (!canManageCatalog(container.session.user.role)) redirect('/inventario');
+  if (!canManageProjects(container.session.user)) redirect('/inventario');
   const projects = await withSessionGuard(() =>
     container.catalog.projects({ includeInactive: true }),
   );

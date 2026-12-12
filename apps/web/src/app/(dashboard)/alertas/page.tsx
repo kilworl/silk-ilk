@@ -1,3 +1,4 @@
+import { canConfigureAlerts } from '@/domain/catalog';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getAlertsDashboard } from '@/application/use-cases/get-alerts-dashboard';
@@ -13,8 +14,7 @@ export const metadata: Metadata = { title: 'Alertas' };
 export default async function AlertsPage() {
   const container = await getContainer();
   const dashboard = await withSessionGuard(() => getAlertsDashboard(container));
-  const role = container.session.user.role;
-  const canConfigure = role === 'admin' || role === 'bodega';
+  const canConfigure = canConfigureAlerts(container.session.user);
 
   return (
     <>

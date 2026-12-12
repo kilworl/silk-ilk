@@ -1,4 +1,5 @@
 import { ValidationError } from '../shared/errors.js';
+import { effectivePermissions, type Permission } from './permissions.js';
 export const ROLES = ['admin', 'bodega', 'campo', 'cliente'] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -9,13 +10,23 @@ export interface User {
   role: Role;
   passwordHash: string;
   active: boolean;
+  /** Permisos personalizados por el admin; null = los de su rol. */
+  permissions: string[] | null;
   createdAt: Date;
 }
 
-/** Datos públicos del usuario (sin hash de contraseña). */
-export type PublicUser = Omit<User, 'passwordHash'>;
+/** Datos públicos del usuario (sin hash de contraseña) con sus permisos efectivos. */
+export type PublicUser = Omit<User, 'passwordHash' | 'permissions'> & {
+  permissions: Permission[];
+  /** true si el admin le personalizó los permisos; false si usa los de su rol. */
+  customPermissions: boolean;
+};
 
-export const toPublicUser = ({ passwordHash: _hash, ...user }: User): PublicUser => user;
+export const toPublicUser = ({ passwordHash: _hash, permissions, ...user }: User): PublicUser => ({
+  ...user,
+  permissions: effectivePermissions(user.role, permissions),
+  customPermissions: permissions !== null && permissions !== undefined,
+});
 
 export interface NewUserProps {
   name: string;
@@ -52,7 +63,16 @@ export const createUser = (
   if (!emailPattern.test(email)) throw new ValidationError('El correo no es válido.');
   if (!ROLES.includes(props.role)) throw new ValidationError('Rol inválido.');
   assertPassword(props.password);
-  return { id, name, email, role: props.role, passwordHash, active: true, createdAt: now };
+  return {
+    id,
+    name,
+    email,
+    role: props.role,
+    passwordHash,
+    active: true,
+    permissions: null,
+    createdAt: now,
+  };
 };
 
 export const applyUserPatch = (user: User, patch: UserPatch, passwordHash?: string): User => {

@@ -89,3 +89,20 @@ export async function setUserProjectsAction(
     };
   }
 }
+
+export async function setUserPermissionsAction(
+  userId: string,
+  permissions: string[] | null,
+): Promise<{ ok: boolean; error?: string }> {
+  const { catalog } = await getContainer();
+  try {
+    await catalog.setUserPermissions?.(userId, permissions);
+    revalidatePath('/usuarios');
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof AppError ? error.message : 'No se pudieron guardar los permisos.',
+    };
+  }
+}

@@ -9,6 +9,7 @@ abstract final class SessionModel {
     name: json['name'] as String,
     email: json['email'] as String,
     role: Role.parse(json['role'] as String),
+    permissions: [for (final p in (json['permissions'] as List<dynamic>? ?? const [])) p.toString()],
   );
 
   static Map<String, dynamic> userToJson(User user) => {
@@ -16,6 +17,7 @@ abstract final class SessionModel {
     'name': user.name,
     'email': user.email,
     'role': user.role.name,
+    'permissions': user.permissions,
   };
 
   static Session fromJson(Map<String, dynamic> json) =>

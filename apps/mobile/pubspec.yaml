@@ -13,6 +13,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_animate: ^4.5.2
+  flutter_map: ^8.4.0
   flutter_riverpod: ^3.5.0
   flutter_secure_storage: ^11.2.0
   geolocator: ^14.0.1
@@ -22,6 +23,7 @@ dependencies:
   image: ^4.13.1
   image_picker: ^1.2.4
   intl: ^0.20.3
+  latlong2: ^0.10.1
   lucide_icons_flutter: ^3.1.9
   material_ui: ^1.1.0
   mobile_scanner: ^7.5.0

@@ -301,7 +301,7 @@ function buildHumanSummary(entry: AuditEntry, changes: HumanChange[]): string {
 export default async function AuditPage({ searchParams }: PageProps<'/auditoria'>) {
   const params = await searchParams;
   const container = await getContainer();
-  if (!canViewAudit(container.session.user.role)) redirect('/inventario');
+  if (!canViewAudit(container.session.user)) redirect('/inventario');
 
   const filters = {
     action: isAuditAction(params.action) ? params.action : undefined,

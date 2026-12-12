@@ -1,5 +1,5 @@
 import { canViewAudit, type AuditEntry } from '@/domain/audit';
-import type { Project, Role } from '@/domain/catalog';
+import type { Access, Project } from '@/domain/catalog';
 import {
   movementCategory,
   movementTypeName,
@@ -55,7 +55,7 @@ export const getMovementHistory = async (
     movementTypes: MovementTypeGateway;
     audit: AuditGateway;
   },
-  role: Role,
+  who: Access,
   query: Omit<MovementQuery, 'limit' | 'offset'> & { page?: number },
 ): Promise<MovementHistory> => {
   const { page: requested, ...filter } = query;
@@ -69,7 +69,7 @@ export const getMovementHistory = async (
     deps.movementTypes.list(),
     deps.catalog.projects(),
     deps.catalog.users(),
-    canViewAudit(role)
+    canViewAudit(who)
       ? deps.audit.list({ limit: AUDIT_PREVIEW }).then((r) => r.items)
       : Promise.resolve(null),
   ]);

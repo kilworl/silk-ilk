@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { Role } from '@/domain/catalog';
 import { Card } from '../ui/card';
+import { ScaffoldBadge } from '../ui/scaffold-icon';
 import { formatCop, type RentalItem, type TenantId, type WorkFront } from './types';
 
 export interface CreateRentalInput {
@@ -36,6 +37,8 @@ export interface CreateRentalInput {
 interface RentalsPanelProps {
   tenantId: TenantId;
   userRole: Role;
+  /** Permiso de escritura del módulo; si falta se decide por rol. */
+  canWrite?: boolean;
   fronts: WorkFront[];
   rentals: RentalItem[];
   apiState?: 'loading' | 'live' | 'offline';
@@ -59,6 +62,7 @@ const CATEGORY_LABEL: Record<RentalItem['category'], string> = {
 export function RentalsPanel({
   tenantId,
   userRole,
+  canWrite: canWriteProp,
   fronts,
   rentals,
   apiState = 'live',
@@ -66,7 +70,7 @@ export function RentalsPanel({
   onRequestReturn,
   onCreateRental,
 }: RentalsPanelProps) {
-  const canWrite = userRole !== 'cliente';
+  const canWrite = canWriteProp ?? userRole !== 'cliente';
 
   const [ownershipFilter, setOwnershipFilter] = useState<'todos' | 'alquilado' | 'propio'>('todos');
   const [liveSeconds, setLiveSeconds] = useState(0);
@@ -419,7 +423,7 @@ export function RentalsPanel({
 
         {filtered.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500">
-            No hay equipos registrados para el filtro actual.
+            Aún no hay alquileres. Crea el primero.
           </p>
         ) : (
           <div className="space-y-3">
@@ -454,9 +458,13 @@ export function RentalsPanel({
                         >
                           {item.ownership === 'alquilado' ? 'Alquilado' : 'Propio ILK'}
                         </span>
-                        <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                          {CATEGORY_LABEL[item.category]}
-                        </span>
+                        {item.category === 'andamio' ? (
+                          <ScaffoldBadge label={CATEGORY_LABEL.andamio} />
+                        ) : (
+                          <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                            {CATEGORY_LABEL[item.category]}
+                          </span>
+                        )}
                         {isExceeded && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                             <AlertTriangle className="h-3 w-3" aria-hidden />

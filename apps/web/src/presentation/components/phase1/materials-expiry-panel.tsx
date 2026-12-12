@@ -35,6 +35,8 @@ export interface CreateMaterialInput {
 interface MaterialsExpiryPanelProps {
   tenantId: TenantId;
   userRole: Role;
+  /** Permiso de escritura del módulo; si falta se decide por rol. */
+  canWrite?: boolean;
   fronts: WorkFront[];
   materials: SiteMaterialBatch[];
   apiState?: 'loading' | 'live' | 'offline';
@@ -69,6 +71,7 @@ const FEFO_META: Record<MaterialFefoStatus, { label: string; badge: string; rowB
 export function MaterialsExpiryPanel({
   tenantId,
   userRole,
+  canWrite: canWriteProp,
   fronts,
   materials,
   apiState = 'live',
@@ -76,7 +79,7 @@ export function MaterialsExpiryPanel({
   onQuarantineMaterial,
   onCreateMaterial,
 }: MaterialsExpiryPanelProps) {
-  const canWrite = userRole !== 'cliente';
+  const canWrite = canWriteProp ?? userRole !== 'cliente';
 
   const [filter, setFilter] = useState<'todos' | MaterialFefoStatus>('todos');
   const [transferredIds, setTransferredIds] = useState<string[]>([]);
@@ -390,7 +393,7 @@ export function MaterialsExpiryPanel({
 
         {sorted.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500">
-            Sin lotes registrados bajo este filtro FEFO.
+            Aún no hay materiales. Registra el primer lote.
           </p>
         ) : (
           <div className="space-y-3">

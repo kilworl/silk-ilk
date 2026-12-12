@@ -11,6 +11,7 @@ export const AUDIT_ACTIONS = [
   'project.update',
   'user.create',
   'user.update',
+  'user.permissions',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

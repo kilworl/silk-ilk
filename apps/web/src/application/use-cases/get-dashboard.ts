@@ -1,5 +1,5 @@
 import type { Alert, AlertType } from '@/domain/alert';
-import { canViewAlerts, type Role } from '@/domain/catalog';
+import { type Access, canViewAlerts } from '@/domain/catalog';
 import type { DashboardReport } from '@/domain/dashboard';
 import { movementCategory, movementTypeName, type MovementCategory } from '@/domain/movement';
 import type { AssetGateway, CatalogGateway, MovementTypeGateway } from '../ports/gateways';
@@ -29,9 +29,9 @@ const ALERT_PREVIEW = 6;
 /** Compone el tablero: indicadores de la API + alertas solo si el rol las puede ver. */
 export const getDashboard = async (
   deps: { assets: AssetGateway; catalog: CatalogGateway; movementTypes: MovementTypeGateway },
-  role: Role,
+  who: Access,
 ): Promise<DashboardView> => {
-  const showAlerts = canViewAlerts(role);
+  const showAlerts = canViewAlerts(who);
   const [report, types, alertsReport, projects, users] = await Promise.all([
     deps.assets.dashboard(),
     deps.movementTypes.list(),

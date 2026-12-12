@@ -5,7 +5,7 @@ import { getContainer, withSessionGuard } from '@/infrastructure/container';
 export async function GET(request: NextRequest, context: RouteContext<'/api/export/activos/[id]'>) {
   const { id } = await context.params;
   const container = await getContainer();
-  if (!canExport(container.session.user.role)) {
+  if (!canExport(container.session.user)) {
     return new Response('Sin permiso para exportar.', { status: 403 });
   }
   const format = request.nextUrl.searchParams.get('format') === 'pdf' ? 'pdf' : 'xlsx';

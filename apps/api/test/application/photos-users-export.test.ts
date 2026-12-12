@@ -14,6 +14,7 @@ import { RegisterMovementUseCase } from '../../src/application/use-cases/registe
 import { CreateAssetUseCase } from '../../src/application/use-cases/create-asset.js';
 import { ForbiddenError, ValidationError } from '../../src/domain/shared/errors.js';
 import { buildObjectKey } from '../../src/domain/movement/photo.js';
+import { toPublicUser } from '../../src/domain/user/user.js';
 import {
   FixedClock,
   InMemoryAssetRepository,
@@ -78,7 +79,7 @@ const setup = () => {
     updateProject: new UpdateProjectUseCase(projects, audit.trail),
     exportInventory: new ExportInventoryUseCase(assets, fakeRenderer, async () => ({
       projects: await projects.list(),
-      users: [...users.items.values()].map(({ passwordHash: _h, ...u }) => u),
+      users: [...users.items.values()].map(toPublicUser),
     })),
   };
 };

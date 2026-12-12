@@ -25,7 +25,7 @@ import type { AssetInspection360View, DefectPin } from '@/domain/inspection-360'
 import type { AssetModel3dView } from '@/domain/model-3d';
 import { XLSX_MIME, type ImportReport } from '@/domain/inventory-import';
 import type { Asset } from '@/domain/asset';
-import type { Project, Session, User } from '@/domain/catalog';
+import type { Project, Session, User, PermissionCatalog } from '@/domain/catalog';
 import type { DashboardReport } from '@/domain/dashboard';
 import type {
   Movement,
@@ -275,6 +275,17 @@ export class HttpCatalogGateway implements CatalogGateway {
       body: JSON.stringify({ projectIds }),
     });
     return res.projectIds;
+  }
+
+  permissionCatalog() {
+    return this.api.request<PermissionCatalog>('/permissions');
+  }
+
+  setUserPermissions(userId: string, permissions: string[] | null) {
+    return this.api.request<User>(`/users/${userId}/permissions`, {
+      method: 'PUT',
+      body: JSON.stringify({ permissions }),
+    });
   }
 }
 

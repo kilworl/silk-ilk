@@ -9,6 +9,8 @@ import {
 } from '../../domain/user/user.js';
 import type { UserProjectsRepository, UserRepository } from '../ports/repositories.js';
 import type { Actor, Clock, IdGenerator, PasswordHasher } from '../ports/services.js';
+import { isPermission } from '../../domain/user/permissions.js';
+import type { ActorDirectory } from '../services/actor-directory.js';
 import type { AuditTrail } from '../services/audit-trail.js';
 import { authorize } from './authorize.js';
 
@@ -50,6 +52,7 @@ export class UpdateUserUseCase {
     private readonly users: UserRepository,
     private readonly hasher: PasswordHasher,
     private readonly audit: AuditTrail,
+    private readonly actors?: ActorDirectory,
   ) {}
 
   async execute(actor: Actor, id: string, patch: UserPatch): Promise<PublicUser> {
@@ -65,6 +68,7 @@ export class UpdateUserUseCase {
     const passwordHash = patch.password ? await this.hasher.hash(patch.password) : undefined;
     const updated = applyUserPatch(current, patch, passwordHash);
     await this.users.update(updated);
+    this.actors?.invalidate(id);
     const result = toPublicUser(updated);
     await this.audit.record(actor, {
       action: 'user.update',
@@ -98,5 +102,37 @@ export class ManageUserProjectsUseCase {
     const unique = [...new Set(projectIds)];
     await this.userProjects.setProjectIds(userId, unique);
     return unique;
+  }
+}
+
+/** El admin asigna permisos a un usuario; null restaura los de su rol. */
+export class SetUserPermissionsUseCase {
+  constructor(
+    private readonly users: UserRepository,
+    private readonly audit: AuditTrail,
+    private readonly actors?: ActorDirectory,
+  ) {}
+
+  async execute(actor: Actor, id: string, permissions: string[] | null): Promise<PublicUser> {
+    authorize(actor, 'user:manage');
+    const current = await this.users.findById(id);
+    if (!current) throw new NotFoundError('Usuario no encontrado.');
+    const unknown = permissions?.filter((p) => !isPermission(p)) ?? [];
+    if (unknown.length) throw new ValidationError(`Permisos desconocidos: ${unknown.join(', ')}.`);
+    if (id === actor.id && permissions && !permissions.includes('user:manage')) {
+      throw new ValidationError('No puedes quitarte a ti mismo el permiso de gestionar usuarios.');
+    }
+    const updated = { ...current, permissions: permissions ? [...new Set(permissions)] : null };
+    await this.users.update(updated);
+    this.actors?.invalidate(id);
+    const result = toPublicUser(updated);
+    await this.audit.record(actor, {
+      action: 'user.permissions',
+      entityType: 'user',
+      entityId: id,
+      before: toPublicUser(current),
+      after: result,
+    });
+    return result;
   }
 }

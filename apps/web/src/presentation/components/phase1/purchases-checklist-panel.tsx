@@ -43,6 +43,8 @@ export interface SavePurchaseOrderInput {
 interface PurchasesChecklistPanelProps {
   tenantId: TenantId;
   userRole: Role;
+  /** Permiso de escritura del módulo; si falta se decide por rol. */
+  canWrite?: boolean;
   fronts: WorkFront[];
   orders: DirectPurchaseOrder[];
   apiState?: 'loading' | 'live' | 'offline';
@@ -87,6 +89,7 @@ const STATUS_OPTIONS: { value: ChecklistItemStatus; label: string; style: string
 export function PurchasesChecklistPanel({
   tenantId,
   userRole,
+  canWrite: canWriteProp,
   fronts,
   orders,
   apiState = 'live',
@@ -94,7 +97,7 @@ export function PurchasesChecklistPanel({
   onCreateOrder,
   onSaveOrder,
 }: PurchasesChecklistPanelProps) {
-  const canWrite = userRole !== 'cliente';
+  const canWrite = canWriteProp ?? userRole !== 'cliente';
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>(orders[0]?.id ?? '');
   const [photosByOrder, setPhotosByOrder] = useState<Record<string, PhotoAttachment[]>>({});
@@ -215,7 +218,7 @@ export function PurchasesChecklistPanel({
           </form>
         )}
         <p className="py-8 text-center text-sm text-slate-500">
-          No hay órdenes de compra directas asignadas a este frente.
+          Aún no hay compras. Crea la primera.
         </p>
       </Card>
     );

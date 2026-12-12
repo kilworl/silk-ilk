@@ -4,6 +4,7 @@ import type { Model3dContentType } from '../../domain/asset/model-3d.js';
 import type { PhotoContentType } from '../../domain/movement/photo.js';
 export type { PhotoContentType } from '../../domain/movement/photo.js';
 export type UploadContentType = PhotoContentType | VideoContentType | Model3dContentType;
+import type { Permission } from '../../domain/user/permissions.js';
 import type { Role } from '../../domain/user/user.js';
 
 export interface Clock {
@@ -33,6 +34,8 @@ export interface TokenIssuer {
 export interface Actor {
   id: string;
   role: Role;
+  /** Permisos efectivos; si faltan se usan los de su rol. */
+  permissions?: readonly Permission[];
 }
 
 export interface PresignedUpload {

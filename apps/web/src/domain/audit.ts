@@ -1,3 +1,4 @@
+import { type Access, hasPermission } from './catalog';
 import type { Role } from './catalog';
 
 export const AUDIT_ACTIONS = [
@@ -10,6 +11,7 @@ export const AUDIT_ACTIONS = [
   'project.update',
   'user.create',
   'user.update',
+  'user.permissions',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -40,6 +42,7 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   'project.update': 'Editó proyecto',
   'user.create': 'Creó usuario',
   'user.update': 'Editó usuario',
+  'user.permissions': 'Cambió permisos',
 };
 
 export const AUDIT_ENTITY_LABEL: Record<AuditEntity, string> = {
@@ -55,7 +58,7 @@ export const isAuditAction = (v: unknown): v is AuditAction =>
 export const isAuditEntity = (v: unknown): v is AuditEntity =>
   typeof v === 'string' && (AUDIT_ENTITIES as readonly string[]).includes(v);
 
-export const canViewAudit = (role: Role): boolean => role === 'admin';
+export const canViewAudit = (who: Access): boolean => hasPermission(who, 'audit:read');
 
 /** Texto corto de la entidad afectada: código del activo, nombre del proyecto, etc. */
 export const describeEntity = (entry: AuditEntry): string => {

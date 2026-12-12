@@ -282,6 +282,7 @@ export const makeUser = (overrides: Partial<User> & Pick<User, 'id' | 'role'>): 
   email: `${overrides.role}@silk.test`,
   passwordHash: 'hashed:secreto123',
   active: true,
+  permissions: null,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   ...overrides,
 });

@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Nuevo activo' };
 
 export default async function NewAssetPage() {
   const { user } = await requireSession();
-  if (!canManageAssets(user.role)) redirect('/inventario');
+  if (!canManageAssets(user)) redirect('/inventario');
   return (
     <>
       <PageHeader

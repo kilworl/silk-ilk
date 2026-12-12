@@ -48,10 +48,10 @@ export const buildApp = async (
     allowedHeaders: ['content-type', 'authorization'],
   });
   await app.register(jwt, { secret: options.jwtSecret, sign: { expiresIn: options.jwtExpiresIn } });
-  registerAuth(app);
   registerErrorHandler(app);
 
   const useCases = makeUseCases(app.jwt.sign.bind(app.jwt));
+  registerAuth(app, useCases.actors);
   const trackingStore = options.trackingStore ?? new LiveTrackingStore();
   const phase1Store = options.phase1Store ?? new Phase1OperationsStore();
   const notificationsStore = options.notificationsStore ?? new NotificationsStore();

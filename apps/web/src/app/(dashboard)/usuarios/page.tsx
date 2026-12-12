@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getRolesOverview } from '@/application/use-cases/get-roles-overview';
-import { canManageCatalog, ROLE_DESCRIPTION, ROLE_LABEL, ROLES, type Role } from '@/domain/catalog';
+import { canManageUsers, ROLE_DESCRIPTION, ROLE_LABEL, ROLES, type Role } from '@/domain/catalog';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
 import { toggleUserAction } from '@/presentation/actions/catalog-actions';
 import { AuditPanel } from '@/presentation/components/audit-panel';
@@ -13,6 +13,7 @@ import { RoleBadge } from '@/presentation/components/role-pill';
 import { ToggleActiveButton } from '@/presentation/components/toggle-active-button';
 import { Card } from '@/presentation/components/ui/card';
 import { UserForm } from '@/presentation/components/user-form';
+import { UserPermissionsButton } from '@/presentation/components/user-permissions-button';
 import { ROLE_SOFT, ui } from '@/presentation/theme/tokens';
 
 export const metadata: Metadata = { title: 'Equipo y permisos' };
@@ -26,14 +27,16 @@ const ROLE_ICON: Record<Role, LucideIcon> = {
 
 export default async function RolesPage() {
   const container = await getContainer();
-  if (!canManageCatalog(container.session.user.role)) redirect('/inventario');
-  const overview = await withSessionGuard(() => getRolesOverview(container));
+  if (!canManageUsers(container.session.user)) redirect('/inventario');
+  const [overview, permissionCatalog] = await withSessionGuard(() =>
+    Promise.all([getRolesOverview(container), container.catalog.permissionCatalog()]),
+  );
 
   return (
     <>
       <PageHeader
         title="Equipo y permisos"
-        description={`Aquí creas cuentas para tu equipo: administradores, bodegueros, personal de campo y clientes · ${overview.users.length} ${overview.users.length === 1 ? 'cuenta' : 'cuentas'}.`}
+        description={`Crea cuentas y decide qué puede hacer cada persona: el rol es la plantilla y con «Permisos» activas o quitas lo que necesites · ${overview.users.length} ${overview.users.length === 1 ? 'cuenta' : 'cuentas'}.`}
         actions={
           <Link href="/proyectos" className={`${ui.secondary} min-h-11`}>
             Ver frentes de obra
@@ -163,6 +166,11 @@ export default async function RolesPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <RoleBadge role={u.role} />
                     <div className="flex min-h-11 flex-wrap items-center gap-2">
+                      <UserPermissionsButton
+                        user={u}
+                        catalog={permissionCatalog}
+                        isSelf={u.id === container.session.user.id}
+                      />
                       {u.role === 'cliente' && (
                         <ClientProjectsButton
                           userId={u.id}
@@ -215,6 +223,11 @@ export default async function RolesPage() {
                       </td>
                       <td className="px-5 py-3 text-right">
                         <div className="inline-flex min-h-11 items-center gap-1">
+                          <UserPermissionsButton
+                            user={u}
+                            catalog={permissionCatalog}
+                            isSelf={u.id === container.session.user.id}
+                          />
                           {u.role === 'cliente' && (
                             <ClientProjectsButton
                               userId={u.id}

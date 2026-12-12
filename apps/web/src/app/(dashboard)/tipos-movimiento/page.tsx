@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ASSET_STATUS_LABEL } from '@/domain/asset';
-import { canManageCatalog } from '@/domain/catalog';
+import { canManageMovementTypes } from '@/domain/catalog';
 import { getContainer, withSessionGuard } from '@/infrastructure/container';
 import { toggleMovementTypeAction } from '@/presentation/actions/movement-type-actions';
 import { Badge } from '@/presentation/components/badge';
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: 'Tipos de movimiento' };
 export default async function MovementTypesPage({ searchParams }: PageProps<'/tipos-movimiento'>) {
   const params = await searchParams;
   const container = await getContainer();
-  if (!canManageCatalog(container.session.user.role)) redirect('/inventario');
+  if (!canManageMovementTypes(container.session.user)) redirect('/inventario');
   const types = await withSessionGuard(() => container.movementTypes.list());
   const editing =
     typeof params.editar === 'string'

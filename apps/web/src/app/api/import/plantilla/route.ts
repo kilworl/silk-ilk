@@ -3,7 +3,7 @@ import { getContainer, withSessionGuard } from '@/infrastructure/container';
 
 export async function GET() {
   const container = await getContainer();
-  if (!canManageAssets(container.session.user.role)) {
+  if (!canManageAssets(container.session.user)) {
     return new Response('Sin permiso para la carga masiva.', { status: 403 });
   }
   const file = await withSessionGuard(() => container.assets.importTemplate());

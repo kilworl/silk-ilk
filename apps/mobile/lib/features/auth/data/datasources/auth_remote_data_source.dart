@@ -8,5 +8,7 @@ class AuthRemoteDataSource {
   final ApiClient _api;
 
   Future<Session> login(String email, String password) async =>
-      SessionModel.fromJson(await _api.post('/auth/login', {'email': email, 'password': password}));
+      SessionModel.fromJson(
+        await _api.post('/auth/login', {'email': email, 'password': password}),
+      );
 }

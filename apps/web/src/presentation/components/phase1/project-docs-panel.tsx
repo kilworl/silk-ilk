@@ -23,7 +23,6 @@ import { Card } from '../ui/card';
 import {
   createPhase1Item,
   fetchPhase1List,
-  INITIAL_PROJECT_DOCS,
   normalizeDocument,
   normalizeDocumentList,
   normalizeSingleRecord,
@@ -36,6 +35,8 @@ import { formatCop, type TenantId, type WorkFront } from './types';
 interface ProjectDocsPanelProps {
   tenantId: TenantId;
   userRole: Role;
+  /** Permiso de escritura del módulo; si falta se decide por rol. */
+  canWrite?: boolean;
   userName?: string;
   fronts: WorkFront[];
   selectedFrontId: string;
@@ -74,15 +75,14 @@ const DOC_STATUS_META: Record<ProjectDocStatus, { label: string; badge: string }
 export function ProjectDocsPanel({
   tenantId,
   userRole,
+  canWrite: canWriteProp,
   userName,
   fronts,
   selectedFrontId,
 }: ProjectDocsPanelProps) {
-  const canWrite = userRole !== 'cliente';
+  const canWrite = canWriteProp ?? userRole !== 'cliente';
 
-  const [docs, setDocs] = useState<ProjectDocumentRecord[]>(() =>
-    INITIAL_PROJECT_DOCS.filter((d) => d.tenantId === tenantId),
-  );
+  const [docs, setDocs] = useState<ProjectDocumentRecord[]>([]);
   const [apiState, setApiState] = useState<'loading' | 'live' | 'offline'>('loading');
   const [typeFilter, setTypeFilter] = useState<'todos' | ProjectDocType>('todos');
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -92,14 +92,14 @@ export function ProjectDocsPanel({
   const [docType, setDocType] = useState<ProjectDocType>('acta');
   const [code, setCode] = useState('');
   const [title, setTitle] = useState('');
-  const [frontId, setFrontId] = useState(fronts[0]?.id ?? 'f-yara');
+  const [frontId, setFrontId] = useState(fronts[0]?.id ?? '');
   const [clientName, setClientName] = useState(fronts[0]?.client ?? '');
   const [ownerName, setOwnerName] = useState(userName ?? 'Director de Obra');
-  const [budgetCop, setBudgetCop] = useState('180000000');
-  const [spentCop, setSpentCop] = useState('72000000');
-  const [progressPct, setProgressPct] = useState('42');
-  const [plannedDays, setPlannedDays] = useState('60');
-  const [elapsedDays, setElapsedDays] = useState('25');
+  const [budgetCop, setBudgetCop] = useState('');
+  const [spentCop, setSpentCop] = useState('');
+  const [progressPct, setProgressPct] = useState('');
+  const [plannedDays, setPlannedDays] = useState('');
+  const [elapsedDays, setElapsedDays] = useState('');
   const [fileRef, setFileRef] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -118,10 +118,10 @@ export function ProjectDocsPanel({
         setDocs(result.data);
         setApiState('live');
       } else {
-        setDocs(INITIAL_PROJECT_DOCS.filter((d) => d.tenantId === tenantId));
+        setDocs([]);
         setApiState('offline');
         if (!silent) {
-          toast.warning('API de documentos no disponible; mostrando respaldo local.');
+          toast.warning('API de documentos no disponible; no se muestran documentos.');
         }
       }
     },
@@ -205,8 +205,8 @@ export function ProjectDocsPanel({
       code: generatedCode,
       title: title.trim(),
       frontId: targetFront?.id ?? effectiveFrontId,
-      frontName: targetFront?.name ?? 'Frente Mamonal',
-      clientName: effectiveClientName.trim() || targetFront?.client || 'Cliente Mamonal',
+      frontName: targetFront?.name ?? '',
+      clientName: effectiveClientName.trim() || targetFront?.client || '',
       ownerName: ownerName.trim() || userName || 'Director de Obra',
       documentDate: new Date().toISOString().slice(0, 10),
       budgetCop: Math.max(0, Number(budgetCop) || 0),
@@ -377,7 +377,7 @@ export function ProjectDocsPanel({
             {apiState === 'offline' && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-600/20">
                 <WifiOff className="h-3 w-3" aria-hidden />
-                Respaldo local
+                Sin conexión
               </span>
             )}
             <button
@@ -651,7 +651,7 @@ export function ProjectDocsPanel({
         {/* Document list */}
         {filteredDocs.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500">
-            No hay expedientes registrados para este frente y tipo de documento.
+            Aún no hay documentos. Crea el primero.
           </p>
         ) : (
           <div className="space-y-3">

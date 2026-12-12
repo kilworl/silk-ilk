@@ -230,8 +230,8 @@ const catalog: CatalogGateway = {
     { id: 'p1', code: 'OBR-001', name: 'Manga Plaza', client: null, location: null, active: true },
   ],
   users: async () => [
-    { id: 'u1', name: 'Residente', email: 'r@x.co', role: 'campo', active: true },
-    { id: 'u2', name: 'Bodeguero', email: 'b@x.co', role: 'bodega', active: true },
+    { id: 'u1', name: 'Residente', email: 'r@x.co', role: 'campo', active: true, permissions: [] },
+    { id: 'u2', name: 'Bodeguero', email: 'b@x.co', role: 'bodega', active: true, permissions: [] },
   ],
   createProject: async (input) => ({
     id: 'p2',
@@ -249,11 +249,12 @@ const catalog: CatalogGateway = {
     active: true,
     ...patch,
   }),
-  createUser: async (input) => ({ id: 'u3', active: true, ...input }),
+  createUser: async (input) => ({ id: 'u3', active: true, permissions: [], ...input }),
   updateUser: async (id, patch) => ({
     id,
     name: 'N',
     email: 'n@x.co',
+    permissions: [],
     role: 'campo',
     active: true,
     ...patch,
@@ -412,20 +413,20 @@ describe('rediseño v2: tablero, historial y roles', () => {
   };
 
   it('getDashboard muestra alertas solo a roles con permiso y clasifica los tipos', async () => {
-    const admin = await getDashboard({ assets, catalog, movementTypes }, 'admin');
+    const admin = await getDashboard({ assets, catalog, movementTypes }, { permissions: ['alert:read'] });
     expect(admin.alerts?.byType.uso_prolongado).toBe(1);
     expect(admin.alerts?.top[0]?.responsibleName).toBe('Residente');
     expect(admin.today.find((t) => t.type === 'salida')?.category).toBe('salida');
     expect(admin.today.find((t) => t.type === 'calibracion')?.category).toBe('otro');
 
     vi.mocked(assets.alerts).mockClear();
-    const cliente = await getDashboard({ assets, catalog, movementTypes }, 'cliente');
+    const cliente = await getDashboard({ assets, catalog, movementTypes }, { permissions: ['asset:read'] });
     expect(cliente.alerts).toBeNull();
     expect(assets.alerts).not.toHaveBeenCalled();
   });
 
   it('getMovementHistory pagina, resuelve nombres y solo trae bitácora al admin', async () => {
-    const forCampo = await getMovementHistory({ assets, catalog, movementTypes, audit }, 'campo', {
+    const forCampo = await getMovementHistory({ assets, catalog, movementTypes, audit }, { permissions: [] }, {
       type: 'salida',
       page: 2,
     });
@@ -447,7 +448,7 @@ describe('rediseño v2: tablero, historial y roles', () => {
     expect(audit.list).not.toHaveBeenCalled();
     const forAdmin = await getMovementHistory(
       { assets, catalog, movementTypes, audit },
-      'admin',
+      { permissions: ['audit:read'] },
       {},
     );
     expect(forAdmin.audit).toEqual([]);

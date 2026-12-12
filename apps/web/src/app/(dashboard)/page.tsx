@@ -70,7 +70,7 @@ const QUICK_ACTIONS: QuickAction[] = [
 
 export default async function DashboardPage() {
   const container = await getContainer();
-  const view = await withSessionGuard(() => getDashboard(container, container.session.user.role));
+  const view = await withSessionGuard(() => getDashboard(container, container.session.user));
   const { report } = view;
 
   const byCategory = new Map<MovementCategory, number>();

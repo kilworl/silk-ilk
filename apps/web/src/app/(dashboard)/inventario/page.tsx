@@ -27,7 +27,7 @@ export default async function InventoryPage({ searchParams }: PageProps<'/invent
   const page = Math.max(Number(str(params.page) ?? 1) || 1, 1);
 
   const container = await getContainer();
-  const role = container.session.user.role;
+  const user = container.session.user;
   const inventory = await withSessionGuard(() =>
     getInventory(container, { ...filters, offset: (page - 1) * PAGE_SIZE }),
   );
@@ -44,12 +44,12 @@ export default async function InventoryPage({ searchParams }: PageProps<'/invent
         description={`Busca cualquier herramienta, equipo o andamio por nombre, código o frente de obra · ${inventory.total.toLocaleString('es-CO')} registrados.`}
         actions={
           <>
-            {canManageAssets(role) && (
+            {canManageAssets(user) && (
               <Link href="/inventario/nuevo" className={`${ui.primary} min-h-11`}>
                 <Plus className="h-4 w-4" aria-hidden /> Nueva herramienta
               </Link>
             )}
-            {canManageAssets(role) && (
+            {canManageAssets(user) && (
               <Link href="/inventario/importar" className={`${ui.secondary} min-h-11`}>
                 <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden /> Subir desde
                 Excel
@@ -61,7 +61,7 @@ export default async function InventoryPage({ searchParams }: PageProps<'/invent
             >
               <Printer className="h-4 w-4" aria-hidden /> Imprimir etiquetas QR
             </Link>
-            {canExport(role) && (
+            {canExport(user) && (
               <ExportLinks hrefBase={`/api/export/inventario?${new URLSearchParams(active)}`} />
             )}
           </>

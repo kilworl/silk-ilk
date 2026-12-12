@@ -2,7 +2,6 @@
 
 import {
   AlertTriangle,
-  CalendarCheck2,
   Check,
   Clock,
   Copy,
@@ -12,101 +11,54 @@ import {
   MessageCircle,
   Plus,
   Radio,
+  Route,
   RefreshCw,
   Truck,
   WifiOff,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Card } from '../ui/card';
+import { CargoBadge, MediaThumb } from './cargo-badge';
+import { DispatchStageBar } from './dispatch-stage-bar';
 import { LiveFleetMap } from './live-fleet-map';
 import {
   computeElapsedMinutes,
   formatDispatchStatus,
   formatRelativePing,
+  isDeliveredStatus,
   MAMONAL_SITES,
   normalizeDispatchList,
   normalizeSingleDispatch,
+  pathDistanceKm,
   PURPOSE_META,
   type DispatchPurpose,
   type LiveTrackingDispatch,
 } from './live-tracking-types';
-import {
-  TRANSPORT_LABELS,
-  type DispatchOrder,
-  type TransportType,
-  type WeeklyPlanItem,
-} from './types';
-
-interface LogisticsTrackingPanelProps {
-  dispatches: DispatchOrder[];
-  weeklyPlan: WeeklyPlanItem[];
-  onChangeWeeklyTransport: (id: string, transport: TransportType) => void;
-  onConfirmWeeklyItem: (id: string) => void;
-}
 
 const POLL_INTERVAL_MS = 5_000;
 const PURPOSE_LIST: DispatchPurpose[] = ['traslado', 'mantenimiento', 'compra', 'entrega'];
 
-function mapFallbackDispatches(items: DispatchOrder[]): LiveTrackingDispatch[] {
-  const now = Date.now();
-  return items.map((d, idx) => ({
-    id: d.id,
-    code: d.code,
-    trackingToken: '',
-    driverName: d.driverName,
-    driverType: d.driverType,
-    purpose: idx % 2 === 0 ? 'traslado' : 'entrega',
-    plate: d.plate,
-    vehicleType: d.transport,
-    origin: d.origin,
-    destination: d.destination,
-    frontName: d.frontName,
-    itemsSummary: d.itemsSummary,
-    status: d.status,
-    slaTargetMin: d.slaTargetMin,
-    dispatchedAt: new Date(now - d.elapsedMin * 60_000).toISOString(),
-    createdAt: new Date(now - d.elapsedMin * 60_000).toISOString(),
-    deliveredAt: null,
-    expiresAt: null,
-    lastLat: d.lastLat,
-    lastLng: d.lastLng,
-    lastAccuracy: null,
-    lastSpeedKmh: d.speedKmh,
-    lastPingAt: null,
-    receiverName: null,
-    signatureHash: null,
-    breadcrumbs: [
-      { lat: 10.3545, lng: -75.5092 },
-      { lat: (10.3545 + d.lastLat) / 2, lng: (-75.5092 + d.lastLng) / 2 },
-      { lat: d.lastLat, lng: d.lastLng },
-    ],
-  }));
-}
-
-export function LogisticsTrackingPanel({
-  dispatches: fallbackDispatches,
-  weeklyPlan,
-  onChangeWeeklyTransport,
-  onConfirmWeeklyItem,
-}: LogisticsTrackingPanelProps) {
+export function LogisticsTrackingPanel({ canCreate = true }: { canCreate?: boolean } = {}) {
   const [liveDispatches, setLiveDispatches] = useState<LiveTrackingDispatch[]>([]);
   const [apiState, setApiState] = useState<'loading' | 'live' | 'offline'>('loading');
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [tab, setTab] = useState<'activos' | 'guardadas'>('activos');
+  const [fitRouteSignal, setFitRouteSignal] = useState(0);
+  const mapSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Collapsible modal/drawer for creating a new GPS dispatch
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [purpose, setPurpose] = useState<DispatchPurpose>('traslado');
   const [driverName, setDriverName] = useState('');
+  const [driverUserId, setDriverUserId] = useState('');
+  const [drivers, setDrivers] = useState<{ id: string; name: string; role: string }[]>([]);
   const [driverType, setDriverType] = useState<'bodeguero' | 'externo'>('bodeguero');
   const [plate, setPlate] = useState('');
-  const [destination, setDestination] = useState(
-    fallbackDispatches[0]?.frontName ?? 'Yara Planta Urea · Mamonal Km 11',
-  );
+  const [destination, setDestination] = useState('');
   const [itemsSummary, setItemsSummary] = useState('');
   const [slaMinutes, setSlaMinutes] = useState<number>(60);
   const [creating, setCreating] = useState(false);
@@ -162,18 +114,41 @@ export function LogisticsTrackingPanel({
   }, [fetchDispatches]);
 
   useEffect(() => {
+    if (!showCreateForm || drivers.length > 0) return;
+    void fetch('/api/tracking/drivers', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { items?: { id: string; name: string; role: string }[] } | null) =>
+        setDrivers(body?.items ?? []),
+      )
+      .catch(() => undefined);
+  }, [showCreateForm, drivers.length]);
+
+  useEffect(() => {
     const tickId = window.setInterval(() => {
       setNowMs(Date.now());
     }, 15_000);
     return () => window.clearInterval(tickId);
   }, []);
 
-  const displayedDispatches = useMemo(() => {
-    if (apiState === 'offline') {
-      return mapFallbackDispatches(fallbackDispatches);
-    }
-    return liveDispatches;
-  }, [apiState, fallbackDispatches, liveDispatches]);
+  const displayedDispatches = liveDispatches;
+
+  const activeList = useMemo(
+    () => displayedDispatches.filter((d) => !isDeliveredStatus(d.status)),
+    [displayedDispatches],
+  );
+  const savedList = useMemo(
+    () =>
+      displayedDispatches
+        .filter((d) => isDeliveredStatus(d.status))
+        .sort((a, b) => Date.parse(b.deliveredAt ?? '') - Date.parse(a.deliveredAt ?? '') || 0),
+    [displayedDispatches],
+  );
+
+  const handleViewRoute = (id: string) => {
+    setSelectedId(id);
+    setFitRouteSignal((n) => n + 1);
+    mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   const activeDispatch = useMemo(() => {
     if (displayedDispatches.length === 0) return null;
@@ -223,6 +198,7 @@ export function LogisticsTrackingPanel({
         body: JSON.stringify({
           projectName: cleanDestination,
           driverName: cleanDriver,
+          ...(driverUserId ? { driverUserId } : {}),
           driverType,
           purpose,
           vehicle: plate.trim().toUpperCase() || 'Camioneta ILK',
@@ -251,6 +227,7 @@ export function LogisticsTrackingPanel({
         setLiveDispatches((prev) => [enriched, ...prev.filter((d) => d.id !== enriched.id)]);
         setApiState('live');
         setDriverName('');
+        setDriverUserId('');
         setPlate('');
         setItemsSummary('');
         setShowCreateForm(false);
@@ -307,23 +284,25 @@ export function LogisticsTrackingPanel({
           >
             <RefreshCw className="h-4 w-4" aria-hidden />
           </button>
-          <button
-            type="button"
-            onClick={() => setShowCreateForm((prev) => !prev)}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/25 transition hover:bg-blue-500 sm:flex-initial"
-          >
-            {showCreateForm ? (
-              <>
-                <X className="h-4 w-4" aria-hidden />
-                Cerrar formulario
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4" aria-hidden />
-                Nuevo envío / traslado GPS
-              </>
-            )}
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={() => setShowCreateForm((prev) => !prev)}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-600/25 transition hover:bg-blue-500 sm:flex-initial"
+            >
+              {showCreateForm ? (
+                <>
+                  <X className="h-4 w-4" aria-hidden />
+                  Cerrar formulario
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  Nuevo envío / traslado GPS
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -383,7 +362,7 @@ export function LogisticsTrackingPanel({
       )}
 
       {/* Collapsible New Dispatch Form (clean & uncluttered) */}
-      {showCreateForm && (
+      {showCreateForm && canCreate && (
         <div className="rounded-2xl border border-blue-200/90 bg-white p-5 shadow-lg shadow-blue-900/5">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
@@ -435,6 +414,29 @@ export function LogisticsTrackingPanel({
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="text-xs font-semibold text-slate-700" htmlFor="live-driver-user">
+                  Usuario de la app
+                </label>
+                <select
+                  id="live-driver-user"
+                  value={driverUserId}
+                  onChange={(e) => {
+                    const picked = drivers.find((u) => u.id === e.target.value);
+                    setDriverUserId(e.target.value);
+                    if (picked) setDriverName(picked.name);
+                  }}
+                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                >
+                  <option value="">Sin asignar (solo enlace)</option>
+                  {drivers.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} · {u.role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="text-xs font-semibold text-slate-700" htmlFor="live-driver-name">
                   Conductor / Bodeguero
@@ -547,36 +549,139 @@ export function LogisticsTrackingPanel({
 
       {/* Main Split: Live Fleet Map (7 cols on desktop, top on mobile) + Active Dispatches List (5 cols) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-7">
+        <div ref={mapSectionRef} className="min-w-0 lg:col-span-7">
           <LiveFleetMap
             dispatches={displayedDispatches}
             selectedDispatchId={activeDispatch?.id ?? null}
             onSelectDispatch={setSelectedId}
             nowMs={nowMs}
+            fitRouteSignal={fitRouteSignal}
           />
         </div>
 
         <div className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm lg:col-span-5">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Truck className="h-4 w-4 text-blue-600" aria-hidden />
-              <h3 className="text-sm font-bold text-slate-900">
-                Recorridos activos ({displayedDispatches.length})
-              </h3>
-            </div>
-            <span className="text-[11px] font-medium text-slate-400">
-              Toca una tarjeta para enfocar
-            </span>
+          <div
+            role="tablist"
+            aria-label="Recorridos"
+            className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-xs font-bold"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'activos'}
+              onClick={() => setTab('activos')}
+              className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 transition ${
+                tab === 'activos' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500'
+              }`}
+            >
+              <Truck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="truncate">Activos ({activeList.length})</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'guardadas'}
+              onClick={() => setTab('guardadas')}
+              className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 transition ${
+                tab === 'guardadas' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500'
+              }`}
+            >
+              <Route className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="truncate">Rutas guardadas ({savedList.length})</span>
+            </button>
           </div>
 
           {apiState === 'offline' && (
             <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 p-2.5 text-xs text-amber-900">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
-              <span>Mostrando datos de respaldo. Reintentando conexión cada 5 s.</span>
+              <span>
+                Sin conexión con el servicio de rastreo: no se muestran despachos. Reintentando
+                conexión cada 5 s.
+              </span>
             </div>
           )}
 
-          {apiState === 'live' && displayedDispatches.length === 0 ? (
+          {tab === 'guardadas' ? (
+            savedList.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
+                <Route className="h-8 w-8 text-slate-400" aria-hidden />
+                <p className="mt-3 text-sm font-semibold text-slate-800">
+                  Aún no hay rutas guardadas
+                </p>
+                <p className="mt-1 max-w-xs text-xs text-slate-500">
+                  Cuando un despacho se entregue, su recorrido quedará aquí.
+                </p>
+              </div>
+            ) : (
+              <div className="max-h-[430px] space-y-2.5 overflow-y-auto pr-0.5">
+                {savedList.map((d) => {
+                  const minutes = d.durationMinutes ?? computeElapsedMinutes(d, nowMs);
+                  const km =
+                    d.distanceKm ??
+                    (d.breadcrumbs.length > 1 ? pathDistanceKm(d.breadcrumbs) : null);
+                  const photo = d.checkinMediaUrl ?? d.deliveryMediaUrl;
+                  const isSelected = activeDispatch?.id === d.id;
+                  return (
+                    <div
+                      key={d.id}
+                      className={`rounded-2xl border p-3.5 ${
+                        isSelected
+                          ? 'border-blue-400 bg-blue-50/40 ring-1 ring-blue-500/20'
+                          : 'border-slate-200/80 bg-slate-50/50'
+                      }`}
+                    >
+                      <div className="flex gap-3">
+                        {photo ? (
+                          <MediaThumb
+                            url={photo}
+                            label={`Foto de check-in ${d.code}`}
+                            className="h-16 w-16 shrink-0 rounded-xl border border-slate-200"
+                          />
+                        ) : null}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs font-bold text-blue-700">
+                              {d.code}
+                            </span>
+                            <CargoBadge cargo={d.cargoType} />
+                          </div>
+                          <p className="mt-1 truncate text-xs font-semibold text-slate-900">
+                            {d.driverName}{' '}
+                            <span className="font-mono font-normal text-slate-500">
+                              ({d.plate})
+                            </span>
+                          </p>
+                          <p className="truncate text-xs text-slate-600">
+                            {d.pickupLocation ?? d.origin} → {d.destination}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-2.5 grid grid-cols-2 gap-2 text-center text-[11px]">
+                        <div className="rounded-lg bg-white px-2 py-1.5 ring-1 ring-slate-200">
+                          <p className="text-slate-400">Tiempo total</p>
+                          <p className="font-bold text-slate-800">{minutes} min</p>
+                        </div>
+                        <div className="rounded-lg bg-white px-2 py-1.5 ring-1 ring-slate-200">
+                          <p className="text-slate-400">Distancia</p>
+                          <p className="font-bold text-slate-800">
+                            {km !== null ? `${km.toFixed(1)} km` : '—'}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleViewRoute(d.id)}
+                        className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-500"
+                      >
+                        <Route className="h-3.5 w-3.5" aria-hidden />
+                        Ver ruta en el mapa
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : apiState !== 'loading' && activeList.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-10 text-center">
               <MapPin className="h-8 w-8 text-slate-400" aria-hidden />
               <p className="mt-3 text-sm font-semibold text-slate-800">
@@ -586,18 +691,20 @@ export function LogisticsTrackingPanel({
                 Presiona <strong>Nuevo envío / traslado GPS</strong> para crear un enlace móvil y
                 ver la ubicación en el mapa.
               </p>
-              <button
-                type="button"
-                onClick={() => setShowCreateForm(true)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-500"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-                Crear primer envío
-              </button>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateForm(true)}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-500"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden />
+                  Crear primer envío
+                </button>
+              )}
             </div>
           ) : (
             <div className="max-h-[430px] space-y-2.5 overflow-y-auto pr-0.5">
-              {displayedDispatches.map((d) => {
+              {activeList.map((d) => {
                 const elapsedMin = computeElapsedMinutes(d, nowMs);
                 const remaining = d.slaTargetMin - elapsedMin;
                 const pct = Math.min(100, Math.round((elapsedMin / d.slaTargetMin) * 100));
@@ -663,6 +770,14 @@ export function LogisticsTrackingPanel({
                       </span>
                     </div>
 
+                    <div className="mt-2.5 rounded-xl bg-white/70 px-1 py-2 ring-1 ring-slate-200/70">
+                      <DispatchStageBar dispatch={d} compact />
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <CargoBadge cargo={d.cargoType} />
+                    </div>
+
                     <p className="mt-2 text-xs font-semibold text-slate-900">
                       {d.driverName}{' '}
                       <span className="font-mono font-normal text-slate-500">({d.plate})</span>
@@ -672,8 +787,22 @@ export function LogisticsTrackingPanel({
                     </p>
 
                     <div className="mt-2.5">
-                      <div className="mb-1 flex justify-between text-[10.5px] text-slate-500">
-                        <span>{formatRelativePing(d.lastPingAt, nowMs)}</span>
+                      <div className="mb-1 flex justify-between gap-2 text-[10.5px] text-slate-500">
+                        <span
+                          className={
+                            !isDelivered &&
+                            d.lastPingAt &&
+                            nowMs - Date.parse(d.lastPingAt) < 120_000
+                              ? 'font-semibold text-emerald-600'
+                              : 'text-slate-500'
+                          }
+                        >
+                          {!isDelivered &&
+                          d.lastPingAt &&
+                          nowMs - Date.parse(d.lastPingAt) < 120_000
+                            ? '● Transmitiendo'
+                            : `Sin señal · ${formatRelativePing(d.lastPingAt, nowMs)}`}
+                        </span>
                         <span className="font-semibold text-slate-700">
                           {isDelivered
                             ? 'Entregado'
@@ -734,98 +863,6 @@ export function LogisticsTrackingPanel({
           )}
         </div>
       </div>
-
-      {/* Bottom row: Thursday cutoff -> Monday dispatch planner */}
-      <Card
-        title={
-          <span className="flex items-center gap-2 text-sm">
-            <CalendarCheck2 className="h-4 w-4 text-emerald-600" aria-hidden />
-            Planeador Semanal · Corte Jueves 16:00 → Lunes 06:30
-          </span>
-        }
-        action={
-          <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-600/20 sm:inline-flex">
-            <Truck className="h-3.5 w-3.5" aria-hidden />
-            Consolidación Mamonal
-          </span>
-        }
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
-                <th className="pb-2.5 font-semibold">Solicitud</th>
-                <th className="pb-2.5 font-semibold">Frente</th>
-                <th className="pb-2.5 font-semibold">Corte Jue 16:00</th>
-                <th className="pb-2.5 font-semibold">Carga</th>
-                <th className="pb-2.5 font-semibold">Transporte</th>
-                <th className="pb-2.5 text-right font-semibold">Estado</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {weeklyPlan.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 font-mono font-bold text-slate-700">{item.code}</td>
-                  <td className="py-3 font-semibold text-slate-900">{item.frontName}</td>
-                  <td className="py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                        item.withinThursdayCutoff
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-rose-50 text-rose-700'
-                      }`}
-                    >
-                      {item.requestedAt}
-                    </span>
-                    <p className="mt-0.5 text-[11px] text-slate-400">{item.assignedDispatch}</p>
-                  </td>
-                  <td className="py-3 text-slate-600">
-                    {item.itemsCount} ítems · {item.weightKg} kg
-                  </td>
-                  <td className="py-3">
-                    <select
-                      aria-label={`Transporte para ${item.code}`}
-                      value={item.transport}
-                      onChange={(e) => {
-                        onChangeWeeklyTransport(item.id, e.target.value as TransportType);
-                        toast.info(`Transporte actualizado para ${item.code}`);
-                      }}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-                    >
-                      {(Object.keys(TRANSPORT_LABELS) as TransportType[]).map((key) => (
-                        <option key={key} value={key}>
-                          {TRANSPORT_LABELS[key]}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="py-3 text-right">
-                    {item.confirmed ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-                        <Check className="h-3 w-3" aria-hidden />
-                        En ruta Lunes
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onConfirmWeeklyItem(item.id);
-                          toast.success(
-                            `Excepción aprobada: ${item.code} incluido en despacho Lunes`,
-                          );
-                        }}
-                        className="rounded-lg bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-blue-500"
-                      >
-                        Aprobar Lunes
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
     </div>
   );
 }

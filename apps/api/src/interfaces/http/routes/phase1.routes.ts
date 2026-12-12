@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { NotFoundError } from '../../../domain/shared/errors.js';
 import type { NotificationsStore } from '../../../infrastructure/repositories/notifications-store.js';
 import type { Phase1OperationsStore } from '../../../infrastructure/repositories/phase1-operations-store.js';
-import { authenticate } from '../plugins/auth.js';
+import { authenticate, requirePermission } from '../plugins/auth.js';
 
 const TenantQuery = z.object({
   tenantId: z.string().trim().min(1).max(60).optional(),
@@ -123,12 +123,12 @@ export const phase1Routes =
   (store: Phase1OperationsStore, notificationsStore?: NotificationsStore) =>
   async (app: FastifyInstance) => {
     // Rentals
-    app.get('/rentals', { preHandler: authenticate }, async (request) => {
+    app.get('/rentals', { preHandler: [authenticate, requirePermission('rental:read')] }, async (request) => {
       const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
       return { rentals: await store.listRentals(tenantId) };
     });
 
-    app.post('/rentals', { preHandler: authenticate }, async (request, reply) => {
+    app.post('/rentals', { preHandler: [authenticate, requirePermission('rental:manage')] }, async (request, reply) => {
       const query = TenantQuery.parse(request.query);
       const body = CreateRentalBody.parse(request.body);
       const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
@@ -150,7 +150,7 @@ export const phase1Routes =
       return reply.status(201).send({ rental });
     });
 
-    app.patch('/rentals/:id', { preHandler: authenticate }, async (request) => {
+    app.patch('/rentals/:id', { preHandler: [authenticate, requirePermission('rental:manage')] }, async (request) => {
       const { id } = IdParams.parse(request.params);
       const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
       const body = UpdateRentalBody.parse(request.body ?? {});
@@ -176,12 +176,12 @@ export const phase1Routes =
     });
 
     // Direct Purchases + Checklist + Signature
-    app.get('/purchases', { preHandler: authenticate }, async (request) => {
+    app.get('/purchases', { preHandler: [authenticate, requirePermission('purchase:read')] }, async (request) => {
       const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
       return { purchases: await store.listPurchases(tenantId) };
     });
 
-    app.post('/purchases', { preHandler: authenticate }, async (request, reply) => {
+    app.post('/purchases', { preHandler: [authenticate, requirePermission('purchase:manage')] }, async (request, reply) => {
       const query = TenantQuery.parse(request.query);
       const body = CreatePurchaseBody.parse(request.body);
       const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
@@ -206,7 +206,7 @@ export const phase1Routes =
       return reply.status(201).send({ purchase });
     });
 
-    app.patch('/purchases/:id', { preHandler: authenticate }, async (request) => {
+    app.patch('/purchases/:id', { preHandler: [authenticate, requirePermission('purchase:manage')] }, async (request) => {
       const { id } = IdParams.parse(request.params);
       const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
       const body = UpdatePurchaseBody.parse(request.body ?? {});
@@ -235,12 +235,12 @@ export const phase1Routes =
     });
 
     // Materials & Expiry
-    app.get('/materials', { preHandler: authenticate }, async (request) => {
+    app.get('/materials', { preHandler: [authenticate, requirePermission('material:read')] }, async (request) => {
       const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
       return { materials: await store.listMaterials(tenantId) };
     });
 
-    app.post('/materials', { preHandler: authenticate }, async (request, reply) => {
+    app.post('/materials', { preHandler: [authenticate, requirePermission('material:manage')] }, async (request, reply) => {
       const query = TenantQuery.parse(request.query);
       const body = CreateMaterialBody.parse(request.body);
       const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';
@@ -262,7 +262,7 @@ export const phase1Routes =
       return reply.status(201).send({ material });
     });
 
-    app.patch('/materials/:id', { preHandler: authenticate }, async (request) => {
+    app.patch('/materials/:id', { preHandler: [authenticate, requirePermission('material:manage')] }, async (request) => {
       const { id } = IdParams.parse(request.params);
       const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
       const body = UpdateMaterialBody.parse(request.body ?? {});
@@ -288,12 +288,12 @@ export const phase1Routes =
     });
 
     // Project Documents & Projection
-    app.get('/documents', { preHandler: authenticate }, async (request) => {
+    app.get('/documents', { preHandler: [authenticate, requirePermission('document:read')] }, async (request) => {
       const { tenantId = 'ilk' } = TenantQuery.parse(request.query);
       return { documents: await store.listDocuments(tenantId) };
     });
 
-    app.post('/documents', { preHandler: authenticate }, async (request, reply) => {
+    app.post('/documents', { preHandler: [authenticate, requirePermission('document:manage')] }, async (request, reply) => {
       const query = TenantQuery.parse(request.query);
       const body = CreateDocumentBody.parse(request.body);
       const tenantId = query.tenantId ?? body.tenantId ?? 'ilk';

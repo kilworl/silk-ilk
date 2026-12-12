@@ -5,7 +5,7 @@ import type { AssetInspection360View, DefectPin } from '@/domain/inspection-360'
 import type { AssetModel3dView } from '@/domain/model-3d';
 import type { ImportReport } from '@/domain/inventory-import';
 import type { Asset, AssetStatus, AssetType } from '@/domain/asset';
-import type { Project, Role, Session, User } from '@/domain/catalog';
+import type { Project, Role, Session, User, PermissionCatalog } from '@/domain/catalog';
 import type { DashboardReport } from '@/domain/dashboard';
 import type {
   Movement,
@@ -166,6 +166,9 @@ export interface CatalogGateway {
   updateUser(id: string, patch: UserPatch): Promise<User>;
   userProjects?(userId: string): Promise<string[]>;
   setUserProjects?(userId: string, projectIds: string[]): Promise<string[]>;
+  permissionCatalog?(): Promise<PermissionCatalog>;
+  /** null restaura los permisos de su rol. */
+  setUserPermissions?(userId: string, permissions: string[] | null): Promise<User>;
 }
 
 export interface AuthGateway {

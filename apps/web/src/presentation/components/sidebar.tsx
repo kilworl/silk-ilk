@@ -21,14 +21,21 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { Drawer } from 'vaul';
 import { canViewAudit } from '@/domain/audit';
-import { canManageCatalog, type Role } from '@/domain/catalog';
+import {
+  type Access,
+  canManageMovementTypes,
+  canManageProjects,
+  canManageUsers,
+  canViewAlerts,
+  canViewOperations,
+} from '@/domain/catalog';
 import { logoutAction } from '../actions/auth-actions';
 
 interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  visible: (role: Role) => boolean;
+  visible: (who: Access) => boolean;
   primaryMobile?: boolean;
 }
 
@@ -36,25 +43,25 @@ const all = () => true;
 
 const NAV: NavItem[] = [
   { href: '/', label: 'Inicio', icon: LayoutDashboard, visible: all, primaryMobile: true },
-  { href: '/operaciones', label: 'Operaciones', icon: HardHat, visible: all },
+  { href: '/operaciones', label: 'Operaciones', icon: HardHat, visible: canViewOperations },
   { href: '/inventario', label: 'Inventario', icon: Boxes, visible: all, primaryMobile: true },
   { href: '/movimientos', label: 'Historial', icon: History, visible: all, primaryMobile: true },
-  { href: '/alertas', label: 'Alertas', icon: Bell, visible: all, primaryMobile: true },
+  { href: '/alertas', label: 'Alertas', icon: Bell, visible: canViewAlerts, primaryMobile: true },
   { href: '/etiquetas', label: 'Etiquetas', icon: QrCode, visible: all },
-  { href: '/proyectos', label: 'Proyectos', icon: FolderKanban, visible: canManageCatalog },
-  { href: '/tipos-movimiento', label: 'Tipos', icon: ListChecks, visible: canManageCatalog },
-  { href: '/usuarios', label: 'Roles', icon: Users, visible: canManageCatalog },
+  { href: '/proyectos', label: 'Proyectos', icon: FolderKanban, visible: canManageProjects },
+  { href: '/tipos-movimiento', label: 'Tipos', icon: ListChecks, visible: canManageMovementTypes },
+  { href: '/usuarios', label: 'Usuarios y permisos', icon: Users, visible: canManageUsers },
   { href: '/auditoria', label: 'Auditoría', icon: ShieldCheck, visible: canViewAudit },
 ];
 
 const isActive = (pathname: string, href: string) =>
   href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 
-export function Sidebar({ role }: { role: Role }) {
+export function Sidebar({ access }: { access: Access }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const visibleItems = NAV.filter((item) => item.visible(role));
+  const visibleItems = NAV.filter((item) => item.visible(access));
   const primaryMobile = visibleItems.filter((item) => item.primaryMobile);
   const secondaryMobile = visibleItems.filter((item) => !item.primaryMobile);
   const isSecondaryActive = secondaryMobile.some((item) => isActive(pathname, item.href));

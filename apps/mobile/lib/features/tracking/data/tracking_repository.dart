@@ -3,6 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/network/api_client.dart';
 
+/// Punto GPS de la ruta recorrida.
+class RoutePoint {
+  const RoutePoint(this.lat, this.lng);
+
+  final double lat;
+  final double lng;
+}
+
 /// Despacho logístico activo con seguimiento GPS en tiempo real.
 class LiveDispatch {
   const LiveDispatch({
@@ -21,6 +29,17 @@ class LiveDispatch {
     this.lastLat,
     this.lastLng,
     this.lastPingAt,
+    this.cargoType = 'material',
+    this.pickupLocation = '',
+    this.pickupLat,
+    this.pickupLng,
+    this.checkedInAt,
+    this.checkinMediaUrl,
+    this.distanceKm,
+    this.durationMinutes,
+    this.deliveredAt,
+    this.breadcrumbs = const [],
+    this.driverUserId,
   });
 
   factory LiveDispatch.fromJson(Map<String, dynamic> json) {
@@ -29,12 +48,10 @@ class LiveDispatch {
       code: _asString(json['code'] ?? json['dispatchCode']),
       projectName: _asString(json['projectName'] ?? json['project_name'] ?? json['destinationName']),
       driverName: _asString(json['driverName'] ?? json['driver_name']),
+      driverUserId: (json['driverUserId'] ?? json['driver_user_id'])?.toString(),
       driverType: _asString(json['driverType'] ?? json['driver_type'], fallback: 'bodeguero'),
       vehicle: _asString(json['vehicle'] ?? json['vehicleType'] ?? json['vehicle_type']),
-      purpose: _asString(
-        json['purpose'] ?? json['dispatchPurpose'] ?? json['dispatch_purpose'],
-        fallback: 'traslado',
-      ),
+      purpose: _asString(json['purpose'] ?? json['dispatchPurpose'] ?? json['dispatch_purpose'], fallback: 'traslado'),
       itemsSummary: _asString(json['itemsSummary'] ?? json['items_summary']),
       status: _asString(json['status'], fallback: 'en_ruta'),
       slaMinutes: _asInt(json['slaMinutes'] ?? json['sla_minutes']) ?? 60,
@@ -43,6 +60,16 @@ class LiveDispatch {
       lastLng: _asDouble(json['lastLng'] ?? json['last_lng']),
       lastPingAt: _asDateTime(json['lastPingAt'] ?? json['last_ping_at']),
       createdAt: _asDateTime(json['createdAt'] ?? json['created_at']) ?? DateTime.now(),
+      cargoType: _normalizeCargo(json['cargoType'] ?? json['cargo_type']),
+      pickupLocation: _asString(json['pickupLocation'] ?? json['pickup_location']),
+      pickupLat: _asDouble(json['pickupLat'] ?? json['pickup_lat']),
+      pickupLng: _asDouble(json['pickupLng'] ?? json['pickup_lng']),
+      checkedInAt: _asDateTime(json['checkedInAt'] ?? json['checked_in_at']),
+      checkinMediaUrl: _nullableString(json['checkinMediaUrl'] ?? json['checkin_media_url']),
+      distanceKm: _asDouble(json['distanceKm'] ?? json['distance_km']),
+      durationMinutes: _asInt(json['durationMinutes'] ?? json['duration_minutes']),
+      deliveredAt: _asDateTime(json['deliveredAt'] ?? json['delivered_at'] ?? json['completedAt']),
+      breadcrumbs: _asBreadcrumbs(json['breadcrumbs'] ?? json['route'] ?? json['points']),
     );
   }
 
@@ -61,10 +88,27 @@ class LiveDispatch {
   final double? lastLng;
   final DateTime? lastPingAt;
   final DateTime createdAt;
+  final String cargoType;
+  final String pickupLocation;
+  final double? pickupLat;
+  final double? pickupLng;
+  final DateTime? checkedInAt;
+  final String? checkinMediaUrl;
+  final double? distanceKm;
+  final int? durationMinutes;
+  final DateTime? deliveredAt;
+  final List<RoutePoint> breadcrumbs;
+
+  bool get isScaffoldCargo => cargoType == 'andamio';
+
+  bool get isCheckedIn => checkedInAt != null;
 
   bool get isCompleted => status == 'entregado' || status == 'cancelado';
 
   bool get hasCoordinates => lastLat != null && lastLng != null;
+
+  /// Usuario de la app asignado como conductor (null = solo enlace público).
+  final String? driverUserId;
 
   LiveDispatch copyWith({
     String? status,
@@ -72,6 +116,10 @@ class LiveDispatch {
     double? lastLat,
     double? lastLng,
     DateTime? lastPingAt,
+    DateTime? checkedInAt,
+    String? cargoType,
+    String? pickupLocation,
+    String? checkinMediaUrl,
   }) {
     return LiveDispatch(
       id: id,
@@ -89,6 +137,17 @@ class LiveDispatch {
       lastLng: lastLng ?? this.lastLng,
       lastPingAt: lastPingAt ?? this.lastPingAt,
       createdAt: createdAt,
+      cargoType: cargoType ?? this.cargoType,
+      pickupLocation: pickupLocation ?? this.pickupLocation,
+      pickupLat: pickupLat,
+      pickupLng: pickupLng,
+      checkedInAt: checkedInAt ?? this.checkedInAt,
+      checkinMediaUrl: checkinMediaUrl ?? this.checkinMediaUrl,
+      distanceKm: distanceKm,
+      durationMinutes: durationMinutes,
+      deliveredAt: deliveredAt,
+      breadcrumbs: breadcrumbs,
+      driverUserId: driverUserId,
     );
   }
 }
@@ -113,6 +172,8 @@ class TrackingRepository {
     String driverType = 'bodeguero',
     String purpose = 'traslado',
     int slaMinutes = 60,
+    String cargoType = 'andamio',
+    String? pickupLocation,
   }) async {
     final json = await _api.post('/tracking/dispatches', {
       'projectName': projectName.trim(),
@@ -122,9 +183,34 @@ class TrackingRepository {
       'purpose': purpose,
       'itemsSummary': itemsSummary.trim(),
       'slaMinutes': slaMinutes,
+      'cargoType': cargoType,
+      if (pickupLocation != null && pickupLocation.trim().isNotEmpty) 'pickupLocation': pickupLocation.trim(),
     });
     final payload = json['dispatch'] ?? json['item'] ?? json['data'] ?? json;
     return LiveDispatch.fromJson(payload as Map<String, dynamic>);
+  }
+
+  Future<LiveDispatch?> checkInDispatch(
+    String token, {
+    double? lat,
+    double? lng,
+    String? pickupLocation,
+    String? cargoType,
+    String? checkinMediaUrl,
+    String? driverName,
+  }) async {
+    final body = <String, dynamic>{
+      if (lat != null) 'lat': lat,
+      if (lng != null) 'lng': lng,
+      if (pickupLocation != null && pickupLocation.isNotEmpty) 'pickupLocation': pickupLocation,
+      if (cargoType != null) 'cargoType': cargoType,
+      if (checkinMediaUrl != null) 'checkinMediaUrl': checkinMediaUrl,
+      if (driverName != null && driverName.isNotEmpty) 'driverName': driverName,
+    };
+    final json = await _api.post('/tracking/public/${Uri.encodeComponent(token)}/checkin', body);
+    final payload = json['dispatch'] ?? json['item'] ?? json['data'];
+    if (payload is Map<String, dynamic>) return LiveDispatch.fromJson(payload);
+    return null;
   }
 
   Future<LiveDispatch?> sendPing(
@@ -159,6 +245,39 @@ String _asString(Object? value, {String fallback = ''}) {
   if (value == null) return fallback;
   final text = value.toString().trim();
   return text.isEmpty ? fallback : text;
+}
+
+String? _nullableString(Object? value) {
+  final text = _asString(value);
+  return text.isEmpty ? null : text;
+}
+
+String _normalizeCargo(Object? value) {
+  final text = _asString(value).toLowerCase();
+  return switch (text) {
+    'andamio' || 'andamios' => 'andamio',
+    'herramienta' || 'herramientas' => 'herramienta',
+    'equipo' || 'equipos' => 'equipo',
+    _ => 'material',
+  };
+}
+
+List<RoutePoint> _asBreadcrumbs(Object? value) {
+  if (value is! List<dynamic>) return const [];
+  final out = <RoutePoint>[];
+  for (final item in value) {
+    double? lat;
+    double? lng;
+    if (item is Map) {
+      lat = _asDouble(item['lat'] ?? item['latitude']);
+      lng = _asDouble(item['lng'] ?? item['lon'] ?? item['longitude']);
+    } else if (item is List && item.length >= 2) {
+      lat = _asDouble(item[0]);
+      lng = _asDouble(item[1]);
+    }
+    if (lat != null && lng != null) out.add(RoutePoint(lat, lng));
+  }
+  return out;
 }
 
 int? _asInt(Object? value) {

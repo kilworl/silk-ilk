@@ -60,12 +60,14 @@ import {
 } from './application/use-cases/import-inventory.js';
 import { ListAssetsUseCase } from './application/use-cases/list-assets.js';
 import { ListAuditLogUseCase } from './application/use-cases/list-audit-log.js';
+import { ActorDirectory } from './application/services/actor-directory.js';
 import { ListUsersUseCase } from './application/use-cases/list-users.js';
 import { LoginUseCase } from './application/use-cases/login.js';
 import {
   CreateUserUseCase,
   ManageUserProjectsUseCase,
   UpdateUserUseCase,
+  SetUserPermissionsUseCase,
 } from './application/use-cases/manage-users.js';
 import {
   CreateMovementTypeUseCase,
@@ -152,6 +154,7 @@ export const createUseCases = (d: Dependencies) => {
       );
     },
   };
+  const actors = new ActorDirectory(d.users);
   const movementTypes = new MovementTypeCatalog(d.movementTypes);
   const registerMovement = new RegisterMovementUseCase(
     d.assets,
@@ -225,7 +228,9 @@ export const createUseCases = (d: Dependencies) => {
     updateProject: new UpdateProjectUseCase(d.projects, audit),
     listUsers: new ListUsersUseCase(d.users),
     createUser: new CreateUserUseCase(d.users, d.hasher, d.ids, d.clock, audit),
-    updateUser: new UpdateUserUseCase(d.users, d.hasher, audit),
+    updateUser: new UpdateUserUseCase(d.users, d.hasher, audit, actors),
+    setUserPermissions: new SetUserPermissionsUseCase(d.users, audit, actors),
+    actors,
     manageUserProjects: new ManageUserProjectsUseCase(d.users, userProjects),
     presignUpload: new PresignUploadUseCase(d.storage, d.ids),
     exportInventory: new ExportInventoryUseCase(d.assets, d.renderer, lookups),

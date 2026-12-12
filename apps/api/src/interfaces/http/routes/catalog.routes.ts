@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { UseCases } from '../../../container.js';
+import { PERMISSION_CATALOG, ROLE_PERMISSIONS } from '../../../domain/user/permissions.js';
 import { authenticate } from '../plugins/auth.js';
 import {
   AdminListQuery,
@@ -52,6 +53,20 @@ export const catalogRoutes = (useCases: UseCases) => async (app: FastifyInstance
   app.patch('/users/:id', async (request) => {
     const { id } = IdParams.parse(request.params);
     return useCases.updateUser.execute(request.actor, id, UpdateUserBody.parse(request.body));
+  });
+
+  /** Catálogo de permisos agrupado por módulo y la plantilla de cada rol. */
+  app.get('/permissions', async () => ({
+    permissions: PERMISSION_CATALOG,
+    roles: ROLE_PERMISSIONS,
+  }));
+
+  app.put('/users/:id/permissions', async (request) => {
+    const { id } = IdParams.parse(request.params);
+    const { permissions } = z
+      .object({ permissions: z.array(z.string().min(1).max(60)).max(100).nullable() })
+      .parse(request.body);
+    return useCases.setUserPermissions.execute(request.actor, id, permissions);
   });
 
   app.get('/users/:id/projects', async (request) => {

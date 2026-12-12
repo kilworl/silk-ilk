@@ -24,9 +24,7 @@ class AuthController extends AsyncNotifier<Session?> {
 
   Future<void> login(String email, String password) async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(
-      () => ref.read(loginUseCaseProvider).call(email: email, password: password),
-    );
+    state = await AsyncValue.guard(() => ref.read(loginUseCaseProvider).call(email: email, password: password));
   }
 
   Future<void> logout() async {
@@ -36,3 +34,18 @@ class AuthController extends AsyncNotifier<Session?> {
 }
 
 final authControllerProvider = AsyncNotifierProvider<AuthController, Session?>(AuthController.new);
+
+/// Permisos actuales desde la API, para que un cambio del admin se note sin volver a entrar.
+/// Sin conexión usa los que llegaron al iniciar sesión.
+final myPermissionsProvider = FutureProvider.autoDispose<Set<String>>((ref) async {
+  final session = ref.watch(authControllerProvider).value;
+  final cached = {...?session?.user.permissions};
+  if (session == null) return cached;
+  try {
+    final me = await ref.read(apiClientProvider).get('/auth/me');
+    final list = me['permissions'];
+    return list is List ? {for (final p in list) p.toString()} : cached;
+  } catch (_) {
+    return cached;
+  }
+});

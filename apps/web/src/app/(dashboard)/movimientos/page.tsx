@@ -35,9 +35,9 @@ export default async function MovementsPage({ searchParams }: PageProps<'/movimi
     hasta: str(params.hasta),
   };
   const container = await getContainer();
-  const role = container.session.user.role;
+  const user = container.session.user;
   const history = await withSessionGuard(() =>
-    getMovementHistory(container, role, {
+    getMovementHistory(container, user, {
       type: filters.type,
       projectId: filters.projectId,
       from: toIso(filters.desde),
@@ -66,7 +66,7 @@ export default async function MovementsPage({ searchParams }: PageProps<'/movimi
         title="Historial de movimientos"
         description="Consulta todas las entradas, salidas, traslados y devoluciones de tus equipos, y filtra por tipo, proyecto o fechas."
         actions={
-          canExport(role) ? (
+          canExport(user) ? (
             <ExportLinks hrefBase={`/api/export/movimientos?${apiQuery}`} />
           ) : undefined
         }

@@ -20,7 +20,7 @@ import {
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ROLE_LABEL, type Role } from '@/domain/catalog';
+import { ROLE_LABEL, type Project, type Role } from '@/domain/catalog';
 import { KpiCard } from '../ui/kpi-card';
 import { LogisticsTrackingPanel } from './logistics-tracking-panel';
 import { MaterialsExpiryPanel, type CreateMaterialInput } from './materials-expiry-panel';
@@ -46,12 +46,6 @@ import { RentalsPanel, type CreateRentalInput } from './rentals-panel';
 import { ReportsOcrPanel } from './reports-ocr-panel';
 import {
   formatCop,
-  INITIAL_DISPATCHES,
-  INITIAL_FRONTS,
-  INITIAL_MATERIALS,
-  INITIAL_PURCHASES,
-  INITIAL_RENTALS,
-  INITIAL_WEEKLY_PLAN,
   TENANTS,
   type ChecklistItemStatus,
   type DirectPurchaseOrder,
@@ -59,19 +53,23 @@ import {
   type RentalItem,
   type SiteMaterialBatch,
   type TenantId,
-  type TransportType,
-  type WeeklyPlanItem,
+  type WorkFront,
 } from './types';
 
 type HubTab = 'alquileres' | 'compras' | 'materiales' | 'proyectos' | 'logistica' | 'informes';
 
-const TABS: { id: HubTab; label: string; icon: LucideIcon }[] = [
-  { id: 'alquileres', label: 'Alquileres', icon: Wrench },
-  { id: 'compras', label: 'Compras', icon: ClipboardCheck },
-  { id: 'materiales', label: 'Materiales', icon: FlaskConical },
-  { id: 'proyectos', label: 'Proyectos', icon: FolderKanban },
-  { id: 'logistica', label: 'Logística GPS', icon: Truck },
-  { id: 'informes', label: 'Informes OCR', icon: FileBarChart2 },
+const TABS: { id: HubTab; label: string; icon: LucideIcon; needs: readonly string[] }[] = [
+  { id: 'alquileres', label: 'Alquileres', icon: Wrench, needs: ['rental:read'] },
+  { id: 'compras', label: 'Compras', icon: ClipboardCheck, needs: ['purchase:read'] },
+  { id: 'materiales', label: 'Materiales', icon: FlaskConical, needs: ['material:read'] },
+  { id: 'proyectos', label: 'Proyectos', icon: FolderKanban, needs: ['document:read'] },
+  {
+    id: 'logistica',
+    label: 'Logística GPS',
+    icon: Truck,
+    needs: ['dispatch:create', 'dispatch:monitor', 'dispatch:drive'],
+  },
+  { id: 'informes', label: 'Informes OCR', icon: FileBarChart2, needs: ['document:read'] },
 ];
 
 const ROLE_BADGE_STYLE: Record<Role, string> = {
@@ -83,27 +81,32 @@ const ROLE_BADGE_STYLE: Record<Role, string> = {
 
 interface OperationsHubProps {
   userRole?: Role;
+  /** Permisos efectivos del usuario: deciden pestañas y acciones. */
+  permissions?: readonly string[];
   userName?: string;
+  projects?: Project[];
 }
 
-export function OperationsHub({ userRole = 'admin', userName }: OperationsHubProps) {
-  const canWrite = userRole !== 'cliente';
+export function OperationsHub({
+  userRole = 'admin',
+  permissions = [],
+  userName,
+  projects = [],
+}: OperationsHubProps) {
+  const has = (p: string) => permissions.includes(p);
+  const visibleTabs = TABS.filter((t) => t.needs.some(has));
+  const canWrite = ['rental:manage', 'purchase:manage', 'material:manage', 'document:manage'].some(
+    has,
+  );
 
   const [tenantId, setTenantId] = useState<TenantId>('ilk');
   const [selectedFrontId, setSelectedFrontId] = useState<string>('todos');
-  const [activeTab, setActiveTab] = useState<HubTab>('alquileres');
+  const [activeTab, setActiveTab] = useState<HubTab>(visibleTabs[0]?.id ?? 'alquileres');
   const [showQuickGuide, setShowQuickGuide] = useState(true);
 
-  const [rentals, setRentals] = useState<RentalItem[]>(() =>
-    INITIAL_RENTALS.filter((r) => r.tenantId === 'ilk'),
-  );
-  const [purchases, setPurchases] = useState<DirectPurchaseOrder[]>(() =>
-    INITIAL_PURCHASES.filter((p) => p.tenantId === 'ilk'),
-  );
-  const [materials, setMaterials] = useState<SiteMaterialBatch[]>(() =>
-    INITIAL_MATERIALS.filter((m) => m.tenantId === 'ilk'),
-  );
-  const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlanItem[]>(INITIAL_WEEKLY_PLAN);
+  const [rentals, setRentals] = useState<RentalItem[]>([]);
+  const [purchases, setPurchases] = useState<DirectPurchaseOrder[]>([]);
+  const [materials, setMaterials] = useState<SiteMaterialBatch[]>([]);
 
   const [rentalsApiState, setRentalsApiState] = useState<'loading' | 'live' | 'offline'>('loading');
   const [purchasesApiState, setPurchasesApiState] = useState<'loading' | 'live' | 'offline'>(
@@ -128,7 +131,7 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
       setRentals(rentalsRes.data);
       setRentalsApiState('live');
     } else {
-      setRentals(INITIAL_RENTALS.filter((r) => r.tenantId === targetTenant));
+      setRentals([]);
       setRentalsApiState('offline');
     }
 
@@ -136,7 +139,7 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
       setPurchases(purchasesRes.data);
       setPurchasesApiState('live');
     } else {
-      setPurchases(INITIAL_PURCHASES.filter((p) => p.tenantId === targetTenant));
+      setPurchases([]);
       setPurchasesApiState('offline');
     }
 
@@ -144,7 +147,7 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
       setMaterials(materialsRes.data);
       setMaterialsApiState('live');
     } else {
-      setMaterials(INITIAL_MATERIALS.filter((m) => m.tenantId === targetTenant));
+      setMaterials([]);
       setMaterialsApiState('offline');
     }
   }, []);
@@ -165,8 +168,20 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
   const activeTenant = TENANTS.find((t) => t.id === tenantId) ?? TENANTS[0];
 
   const tenantFronts = useMemo(
-    () => INITIAL_FRONTS.filter((f) => f.tenantId === tenantId),
-    [tenantId],
+    () =>
+      projects.map<WorkFront>((p) => ({
+        id: p.id,
+        tenantId,
+        code: p.code,
+        name: p.name,
+        client: p.client ?? '',
+        zone: p.location ?? '',
+        supervisor: '',
+        activeCrew: 0,
+        slaMinutes: 60,
+        status: 'operando',
+      })),
+    [projects, tenantId],
   );
 
   const tenantRentals = useMemo(
@@ -194,20 +209,6 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
           m.tenantId === tenantId && (selectedFrontId === 'todos' || m.frontId === selectedFrontId),
       ),
     [materials, tenantId, selectedFrontId],
-  );
-
-  const tenantDispatches = useMemo(
-    () =>
-      INITIAL_DISPATCHES.filter(
-        (d) =>
-          d.tenantId === tenantId && (selectedFrontId === 'todos' || d.frontId === selectedFrontId),
-      ),
-    [tenantId, selectedFrontId],
-  );
-
-  const tenantWeeklyPlan = useMemo(
-    () => weeklyPlan.filter((w) => w.tenantId === tenantId),
-    [weeklyPlan, tenantId],
   );
 
   const kpis = useMemo(() => {
@@ -490,22 +491,6 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
     }
   };
 
-  const handleChangeWeeklyTransport = (id: string, transport: TransportType) => {
-    if (!canWrite) return;
-    setWeeklyPlan((prev) => prev.map((w) => (w.id === id ? { ...w, transport } : w)));
-  };
-
-  const handleConfirmWeeklyItem = (id: string) => {
-    if (!canWrite) return;
-    setWeeklyPlan((prev) =>
-      prev.map((w) =>
-        w.id === id
-          ? { ...w, confirmed: true, assignedDispatch: 'Lunes 07:15 · Excepción aprobada' }
-          : w,
-      ),
-    );
-  };
-
   const handleImportOcrToPurchases = (result: OcrExtractionResult) => {
     const targetFront = tenantFronts[0];
     const newOrder: DirectPurchaseOrder = {
@@ -514,7 +499,7 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
       poNumber: `OC-OCR-${Math.floor(1000 + Math.random() * 9000)}`,
       remisionNumber: result.remisionNumber,
       supplier: result.supplier,
-      frontId: targetFront?.id ?? 'f-yara',
+      frontId: targetFront?.id ?? '',
       frontName: targetFront?.name ?? result.frontDetected,
       receiverName: targetFront?.supervisor ?? 'Supervisor de frente',
       etaLabel: `Importada por OCR (${result.overallConfidence}% conf.)`,
@@ -666,9 +651,9 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
       <div
         role="tablist"
         aria-label="Módulos operativos"
-        className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-sm backdrop-blur print:hidden"
+        className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-sm backdrop-blur print:hidden"
       >
-        {TABS.map(({ id, label, icon: Icon }) => {
+        {visibleTabs.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
             <button
@@ -695,44 +680,27 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
         })}
       </div>
 
-      {/* Compact Active Fronts Filter Strip */}
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 print:hidden">
-        <button
-          type="button"
-          onClick={() => setSelectedFrontId('todos')}
-          className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-            selectedFrontId === 'todos'
-              ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
-              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-          }`}
+      {/* Front filter: select scales to any number of projects */}
+      <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 print:hidden">
+        Frente de obra
+        <select
+          value={selectedFrontId}
+          onChange={(e) => setSelectedFrontId(e.target.value)}
+          className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 shadow-sm"
         >
-          Todos los frentes ({tenantFronts.length})
-        </button>
-        {tenantFronts.map((front) => {
-          const active = selectedFrontId === front.id;
-          const dot =
-            front.status === 'alerta'
-              ? 'bg-rose-500'
-              : front.status === 'corte'
-                ? 'bg-amber-400'
-                : 'bg-emerald-500';
-          return (
-            <button
-              key={front.id}
-              type="button"
-              onClick={() => setSelectedFrontId(front.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
-                active
-                  ? 'border-blue-400 bg-blue-50 font-semibold text-blue-800'
-                  : 'border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
-              <span>{front.name}</span>
-            </button>
-          );
-        })}
-      </div>
+          <option value="todos">Todos los frentes ({tenantFronts.length})</option>
+          {tenantFronts.map((front) => (
+            <option key={front.id} value={front.id}>
+              {front.code} · {front.name}
+            </option>
+          ))}
+        </select>
+        {tenantFronts.length === 0 && (
+          <span className="font-normal text-slate-500">
+            Aún no hay frentes. Créalos en Frentes de obra.
+          </span>
+        )}
+      </label>
 
       {/* Active Workspace Panel */}
       <div>
@@ -740,6 +708,7 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
           <RentalsPanel
             tenantId={tenantId}
             userRole={userRole}
+            canWrite={has('rental:manage')}
             fronts={tenantFronts}
             rentals={tenantRentals}
             apiState={rentalsApiState}
@@ -753,6 +722,7 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
           <PurchasesChecklistPanel
             tenantId={tenantId}
             userRole={userRole}
+            canWrite={has('purchase:manage')}
             fronts={tenantFronts}
             orders={tenantPurchases}
             apiState={purchasesApiState}
@@ -766,6 +736,7 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
           <MaterialsExpiryPanel
             tenantId={tenantId}
             userRole={userRole}
+            canWrite={has('material:manage')}
             fronts={tenantFronts}
             materials={tenantMaterials}
             apiState={materialsApiState}
@@ -779,20 +750,14 @@ export function OperationsHub({ userRole = 'admin', userName }: OperationsHubPro
           <ProjectDocsPanel
             tenantId={tenantId}
             userRole={userRole}
+            canWrite={has('document:manage')}
             userName={userName}
             fronts={tenantFronts}
             selectedFrontId={selectedFrontId}
           />
         )}
 
-        {activeTab === 'logistica' && (
-          <LogisticsTrackingPanel
-            dispatches={tenantDispatches}
-            weeklyPlan={tenantWeeklyPlan}
-            onChangeWeeklyTransport={handleChangeWeeklyTransport}
-            onConfirmWeeklyItem={handleConfirmWeeklyItem}
-          />
-        )}
+        {activeTab === 'logistica' && <LogisticsTrackingPanel canCreate={has('dispatch:create')} />}
 
         {activeTab === 'informes' && (
           <ReportsOcrPanel

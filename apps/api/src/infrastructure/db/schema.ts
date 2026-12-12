@@ -40,6 +40,7 @@ export const users = pgTable(
     role: roleEnum('role').notNull(),
     passwordHash: text('password_hash').notNull(),
     active: boolean('active').notNull().default(true),
+    permissions: text('permissions').array(),
     ...timestamps,
   },
   (t) => [index('users_role_active_idx').on(t.role, t.active)],

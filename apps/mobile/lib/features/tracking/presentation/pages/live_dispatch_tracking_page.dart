@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/error/failure.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/scaffold_icon.dart';
 import '../../../../core/widgets/silk_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../data/tracking_repository.dart';
@@ -38,6 +41,16 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
   double? _lastAccuracy;
   bool _sendingPing = false;
   final Set<String> _markingDelivered = <String>{};
+  final Set<String> _checkingIn = <String>{};
+  int _tab = 0;
+  Set<String> _perms = const {};
+  String? _myId;
+
+  bool get _canCreate => _perms.contains('dispatch:create');
+
+  /// Solo el conductor asignado (con permiso de conducir) hace check-in, GPS y entrega.
+  bool _canDrive(LiveDispatch d) =>
+      _perms.contains('dispatch:drive') && d.driverUserId != null && d.driverUserId == _myId;
 
   @override
   void initState() {
@@ -153,10 +166,7 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
   Future<void> _sendCurrentPositionOnce(LiveDispatch dispatch) async {
     try {
       final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
-        ),
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 10)),
       );
       await _pushPosition(dispatch, position);
     } catch (_) {
@@ -197,10 +207,7 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     } catch (e) {
       if (!mounted) return;
       _showSnack(
-        humanizeError(
-          e,
-          fallback: 'No pudimos enviar tu ubicación ahora. Revisa tu señal e intenta de nuevo.',
-        ),
+        humanizeError(e, fallback: 'No pudimos enviar tu ubicación ahora. Revisa tu señal e intenta de nuevo.'),
         isError: true,
       );
     } finally {
@@ -253,6 +260,74 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     }
   }
 
+  Future<void> _checkIn(LiveDispatch dispatch) async {
+    if (_checkingIn.contains(dispatch.id)) return;
+    if (dispatch.trackingToken.isEmpty) {
+      _showSnack('Este despacho aún no tiene enlace de seguimiento activo.', isError: true);
+      return;
+    }
+    final choice = await showModalBottomSheet<_CheckinChoice>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _CheckinSheet(initialCargo: dispatch.cargoType, initialPickup: dispatch.pickupLocation),
+    );
+    if (choice == null || !mounted) return;
+
+    setState(() => _checkingIn.add(dispatch.id));
+    try {
+      Position? position;
+      if (await _ensureLocationPermission()) {
+        try {
+          position = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)),
+          );
+        } catch (_) {
+          position = null;
+        }
+      }
+      final repo = ref.read(trackingRepositoryProvider);
+      final updated = await repo.checkInDispatch(
+        dispatch.trackingToken,
+        lat: position?.latitude,
+        lng: position?.longitude,
+        pickupLocation: choice.pickupLocation,
+        cargoType: choice.cargoType,
+        driverName: dispatch.driverName,
+      );
+      if (!mounted) return;
+      setState(() {
+        _dispatches = _dispatches.map((item) {
+          if (item.id != dispatch.id) return item;
+          return updated ??
+              item.copyWith(
+                checkedInAt: DateTime.now(),
+                cargoType: choice.cargoType,
+                pickupLocation: choice.pickupLocation,
+                lastLat: position?.latitude,
+                lastLng: position?.longitude,
+              );
+        }).toList();
+      });
+      _showSnack(
+        position == null
+            ? 'Check-in registrado sin ubicación. Activa el GPS para marcar el punto de salida.'
+            : 'Check-in de carga listo. Ya puedes transmitir tu ruta.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack(
+        humanizeError(e, fallback: 'No pudimos registrar el check-in. Revisa tu señal e intenta de nuevo.'),
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _checkingIn.remove(dispatch.id));
+    }
+  }
+
   Future<void> _openCreateDispatchSheet() async {
     final user = ref.read(authControllerProvider).value?.user;
     final created = await showModalBottomSheet<LiveDispatch>(
@@ -289,6 +364,9 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
 
   @override
   Widget build(BuildContext context) {
+    final session = ref.watch(authControllerProvider).value;
+    _myId = session?.user.id;
+    _perms = ref.watch(myPermissionsProvider).value ?? {...?session?.user.permissions};
     final active = _dispatches.where((d) => !d.isCompleted).toList();
     final completed = _dispatches.where((d) => d.isCompleted).toList();
 
@@ -303,14 +381,16 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('new-dispatch-fab'),
-        onPressed: _openCreateDispatchSheet,
-        backgroundColor: SilkColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(LucideIcons.plus),
-        label: const Text('Nuevo despacho'),
-      ),
+      floatingActionButton: _canCreate
+          ? FloatingActionButton.extended(
+              key: const Key('new-dispatch-fab'),
+              onPressed: _openCreateDispatchSheet,
+              backgroundColor: SilkColors.primary,
+              foregroundColor: Colors.white,
+              icon: const Icon(LucideIcons.plus),
+              label: const Text('Nuevo despacho'),
+            )
+          : null,
       body: SafeArea(
         child: RefreshIndicator(onRefresh: _loadDispatches, child: _buildBody(active, completed)),
       ),
@@ -359,8 +439,10 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       children: [
-        _DriverGpsGuideCard(isBroadcasting: _streamingDispatchId != null, activeCode: _streamingDispatchCode),
-        const SizedBox(height: 12),
+        if (_dispatches.any(_canDrive)) ...[
+          _DriverGpsGuideCard(isBroadcasting: _streamingDispatchId != null, activeCode: _streamingDispatchCode),
+          const SizedBox(height: 12),
+        ],
         if (_streamingDispatchId != null) ...[
           _LiveTransmissionBanner(
             code: _streamingDispatchCode ?? 'Despacho',
@@ -371,42 +453,68 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
           ),
           const SizedBox(height: 14),
         ],
-        Row(
-          children: [
-            const Icon(LucideIcons.radio, size: 16, color: SilkColors.primary),
-            const SizedBox(width: 6),
-            Text(
-              'Despachos activos (${active.length})',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            const Spacer(),
-            const Text('Auto · 6s', style: TextStyle(fontSize: 12, color: SilkColors.muted)),
-          ],
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<int>(
+            key: const Key('dispatch-tabs'),
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(minimumSize: const Size(0, 44)),
+            segments: [
+              ButtonSegment(value: 0, label: Text('En ruta ahora (${active.length})')),
+              ButtonSegment(value: 1, label: Text('Rutas guardadas (${completed.length})')),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (value) => setState(() => _tab = value.first),
+          ),
         ),
-        const SizedBox(height: 10),
-        if (active.isEmpty)
-          SilkCard(
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: SilkColors.primary.withValues(alpha: 0.10),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(LucideIcons.truck, size: 28, color: SilkColors.primary),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Sin despachos activos',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Crea un despacho a Mamonal para iniciar el rastreo GPS en vivo.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: SilkColors.muted, fontSize: 13),
-                ),
+        const SizedBox(height: 14),
+        if (_tab == 1) ..._savedRoutes(completed) else ..._activeRoutes(active),
+      ],
+    );
+  }
+
+  List<Widget> _savedRoutes(List<LiveDispatch> completed) {
+    if (completed.isEmpty) {
+      return const [
+        SilkCard(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'Aún no hay rutas guardadas. Cuando entregues un despacho, su recorrido aparecerá aquí.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: SilkColors.muted, fontSize: 13),
+            ),
+          ),
+        ),
+      ];
+    }
+    return [
+      for (final dispatch in completed) ...[_SavedRouteCard(dispatch: dispatch), const SizedBox(height: 10)],
+    ];
+  }
+
+  List<Widget> _activeRoutes(List<LiveDispatch> active) {
+    return [
+      if (active.isEmpty)
+        SilkCard(
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: SilkColors.primary.withValues(alpha: 0.10), shape: BoxShape.circle),
+                child: const Icon(LucideIcons.truck, size: 28, color: SilkColors.primary),
+              ),
+              const SizedBox(height: 12),
+              const Text('Sin despachos activos', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(
+                _canCreate
+                    ? 'Crea un despacho a Mamonal para iniciar el rastreo GPS en vivo.'
+                    : 'Aquí aparecerán los despachos que te asignen o que puedas seguir.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: SilkColors.muted, fontSize: 13),
+              ),
+              if (_canCreate) ...[
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: _openCreateDispatchSheet,
@@ -414,39 +522,24 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
                   label: const Text('Crear despacho'),
                 ),
               ],
-            ),
-          )
-        else
-          for (final dispatch in active) ...[
-            _DispatchCard(
-              dispatch: dispatch,
-              isStreaming: _streamingDispatchId == dispatch.id,
-              isMarkingDelivered: _markingDelivered.contains(dispatch.id),
-              onToggleGps: () => unawaited(_toggleGpsStream(dispatch)),
-              onMarkDelivered: () => unawaited(_markDelivered(dispatch)),
-            ),
-            const SizedBox(height: 12),
-          ],
-        if (completed.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text(
-            'Finalizados recientes (${completed.length})',
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SilkColors.muted),
+            ],
           ),
-          const SizedBox(height: 10),
-          for (final dispatch in completed) ...[
-            _DispatchCard(
-              dispatch: dispatch,
-              isStreaming: false,
-              isMarkingDelivered: false,
-              onToggleGps: null,
-              onMarkDelivered: null,
-            ),
-            const SizedBox(height: 10),
-          ],
+        )
+      else
+        for (final dispatch in active) ...[
+          _DispatchCard(
+            dispatch: dispatch,
+            canDrive: _canDrive(dispatch),
+            isStreaming: _streamingDispatchId == dispatch.id,
+            isMarkingDelivered: _markingDelivered.contains(dispatch.id),
+            isCheckingIn: _checkingIn.contains(dispatch.id),
+            onToggleGps: () => unawaited(_toggleGpsStream(dispatch)),
+            onMarkDelivered: () => unawaited(_markDelivered(dispatch)),
+            onCheckIn: () => unawaited(_checkIn(dispatch)),
+          ),
+          const SizedBox(height: 12),
         ],
-      ],
-    );
+    ];
   }
 }
 
@@ -501,10 +594,7 @@ class _DriverGpsGuideCard extends StatelessWidget {
               if (isBroadcasting)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: SilkColors.success,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+                  decoration: BoxDecoration(color: SilkColors.success, borderRadius: BorderRadius.circular(999)),
                   child: const Text(
                     'EN VIVO',
                     style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
@@ -590,17 +680,25 @@ class _LiveTransmissionBanner extends StatelessWidget {
 class _DispatchCard extends StatelessWidget {
   const _DispatchCard({
     required this.dispatch,
+    required this.canDrive,
     required this.isStreaming,
     required this.isMarkingDelivered,
+    required this.isCheckingIn,
     required this.onToggleGps,
     required this.onMarkDelivered,
+    required this.onCheckIn,
   });
 
   final LiveDispatch dispatch;
+
+  /// true = conductor asignado (acciones); false = solo seguimiento.
+  final bool canDrive;
   final bool isStreaming;
   final bool isMarkingDelivered;
+  final bool isCheckingIn;
   final VoidCallback? onToggleGps;
   final VoidCallback? onMarkDelivered;
+  final VoidCallback? onCheckIn;
 
   @override
   Widget build(BuildContext context) {
@@ -631,11 +729,7 @@ class _DispatchCard extends StatelessWidget {
                     if (dispatch.code.isNotEmpty)
                       Text(
                         dispatch.code,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: SilkColors.primary,
-                        ),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: SilkColors.primary),
                       ),
                     Text(
                       dispatch.projectName.isNotEmpty ? dispatch.projectName : 'Frente Mamonal',
@@ -672,6 +766,7 @@ class _DispatchCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _PurposePill(purpose: dispatch.purpose),
+              if (dispatch.isScaffoldCargo) const ScaffoldBadge(),
               _InfoChip(
                 icon: LucideIcons.user,
                 text:
@@ -685,19 +780,24 @@ class _DispatchCard extends StatelessWidget {
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: SilkColors.background,
-                borderRadius: BorderRadius.circular(10),
-              ),
+              decoration: BoxDecoration(color: SilkColors.background, borderRadius: BorderRadius.circular(10)),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(LucideIcons.package, size: 15, color: SilkColors.muted),
+                  dispatch.isScaffoldCargo
+                      ? const ScaffoldIcon(size: 18)
+                      : const Icon(LucideIcons.package, size: 15, color: SilkColors.muted),
                   const SizedBox(width: 8),
                   Expanded(child: Text(dispatch.itemsSummary, style: const TextStyle(fontSize: 13))),
                 ],
               ),
             ),
+          ],
+          const SizedBox(height: 12),
+          _StepBar(step: _dispatchStep(dispatch)),
+          if (dispatch.breadcrumbs.isNotEmpty || dispatch.hasCoordinates) ...[
+            const SizedBox(height: 12),
+            _RouteMap(dispatch: dispatch, height: canDrive ? 170 : 220),
           ],
           const SizedBox(height: 12),
           Row(
@@ -716,9 +816,7 @@ class _DispatchCard extends StatelessWidget {
                 child: _MetricTile(
                   icon: LucideIcons.mapPin,
                   iconColor: dispatch.hasCoordinates ? SilkColors.primary : SilkColors.muted,
-                  label: dispatch.lastPingAt != null
-                      ? 'Ping · ${_relativePing(dispatch.lastPingAt!)}'
-                      : 'Último GPS',
+                  label: dispatch.lastPingAt != null ? 'Ping · ${_relativePing(dispatch.lastPingAt!)}' : 'Último GPS',
                   value: dispatch.hasCoordinates
                       ? '${dispatch.lastLat!.toStringAsFixed(4)}, ${dispatch.lastLng!.toStringAsFixed(4)}'
                       : 'Sin señal aún',
@@ -726,7 +824,32 @@ class _DispatchCard extends StatelessWidget {
               ),
             ],
           ),
-          if (!dispatch.isCompleted) ...[
+          if (!dispatch.isCompleted && !canDrive) ...[
+            const SizedBox(height: 12),
+            const _MonitorNote(),
+          ] else if (!dispatch.isCompleted) ...[
+            if (!dispatch.isCheckedIn) ...[
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                key: Key('checkin-${dispatch.id}'),
+                onPressed: isCheckingIn ? null : onCheckIn,
+                style: FilledButton.styleFrom(
+                  backgroundColor: SilkColors.orange,
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                icon: isCheckingIn
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(LucideIcons.packageCheck, size: 20),
+                label: Text(
+                  isCheckingIn ? 'Registrando check-in...' : 'Check-in de carga',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: onToggleGps,
@@ -735,10 +858,7 @@ class _DispatchCard extends StatelessWidget {
                 minimumSize: const Size.fromHeight(48),
               ),
               icon: Icon(isStreaming ? LucideIcons.square : LucideIcons.navigation, size: 18),
-              label: Text(
-                isStreaming ? 'Detener GPS' : 'Transmitir GPS en vivo',
-                style: const TextStyle(fontSize: 15),
-              ),
+              label: Text(isStreaming ? 'Detener GPS' : 'Transmitir GPS en vivo', style: const TextStyle(fontSize: 15)),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -881,6 +1001,7 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
   final _itemsController = TextEditingController();
 
   String _purpose = 'traslado';
+  String _cargoType = 'andamio';
   String _vehicle = 'camioneta';
   String _driverType = 'bodeguero';
   int _slaMinutes = 60;
@@ -917,6 +1038,7 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
         purpose: _purpose,
         itemsSummary: _itemsController.text,
         slaMinutes: _slaMinutes,
+        cargoType: _cargoType,
       );
       if (!mounted) return;
       Navigator.of(context).pop(created);
@@ -961,16 +1083,17 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
                       size: 16,
                       color: _purpose == item.value ? SilkColors.primary : SilkColors.muted,
                     ),
-                    label: Text(
-                      item.label,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    ),
+                    label: Text(item.label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     selected: _purpose == item.value,
                     onSelected: (_) => setState(() => _purpose = item.value),
                   ),
               ],
             ),
+            const SizedBox(height: 14),
+            const Text('Tipo de carga', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            _CargoChoice(value: _cargoType, onChanged: (v) => setState(() => _cargoType = v)),
             const SizedBox(height: 14),
             TextFormField(
               controller: _projectController,
@@ -1043,8 +1166,7 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
                 hintText: 'Ej. 2 pulidoras Bosch, 12 cuerpos de andamio',
                 prefixIcon: Icon(LucideIcons.package, size: 18),
               ),
-              validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'Describe los materiales o herramientas' : null,
+              validator: (v) => v == null || v.trim().isEmpty ? 'Describe los materiales o herramientas' : null,
             ),
             const SizedBox(height: 12),
             const Text('Meta SLA:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
@@ -1094,10 +1216,7 @@ class _PurposePill extends StatelessWidget {
     final visual = _purposeVisual(purpose);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: visual.color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
+      decoration: BoxDecoration(color: visual.color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1154,4 +1273,367 @@ String _relativePing(DateTime pingAt) {
     return 'hace ${diff.inMinutes}m';
   }
   return formatDateTime(pingAt);
+}
+
+int _dispatchStep(LiveDispatch d) {
+  if (d.status == 'entregado') return 3;
+  if (d.status == 'en_sitio') return 2;
+  if (d.isCheckedIn) return 1;
+  return 0;
+}
+
+const _cargoOptions = <({String value, String label})>[
+  (value: 'andamio', label: 'Andamio'),
+  (value: 'herramienta', label: 'Herramientas'),
+  (value: 'equipo', label: 'Equipos'),
+  (value: 'material', label: 'Material'),
+];
+
+class _CargoChoice extends StatelessWidget {
+  const _CargoChoice({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final option in _cargoOptions)
+          ChoiceChip(
+            avatar: option.value == 'andamio' ? const ScaffoldIcon(size: 18) : null,
+            label: Text(option.label),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            selected: value == option.value,
+            onSelected: (_) => onChanged(option.value),
+          ),
+      ],
+    );
+  }
+}
+
+class _CheckinChoice {
+  const _CheckinChoice(this.cargoType, this.pickupLocation);
+
+  final String cargoType;
+  final String pickupLocation;
+}
+
+class _CheckinSheet extends StatefulWidget {
+  const _CheckinSheet({required this.initialCargo, required this.initialPickup});
+
+  final String initialCargo;
+  final String initialPickup;
+
+  @override
+  State<_CheckinSheet> createState() => _CheckinSheetState();
+}
+
+class _CheckinSheetState extends State<_CheckinSheet> {
+  late String _cargo = widget.initialCargo == 'material' ? 'andamio' : widget.initialCargo;
+  late final TextEditingController _pickup = TextEditingController(text: widget.initialPickup);
+
+  @override
+  void dispose() {
+    _pickup.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Check-in de carga', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          const Text(
+            'Marcamos tu ubicación actual como punto de salida.',
+            style: TextStyle(color: SilkColors.muted, fontSize: 13),
+          ),
+          const SizedBox(height: 16),
+          const Text('¿Qué vas a llevar?', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          _CargoChoice(value: _cargo, onChanged: (v) => setState(() => _cargo = v)),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _pickup,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              labelText: 'Lugar de recogida (opcional)',
+              hintText: 'Ej. Bodega principal',
+              prefixIcon: Icon(LucideIcons.mapPin, size: 18),
+            ),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pop(_CheckinChoice(_cargo, _pickup.text.trim())),
+            style: FilledButton.styleFrom(backgroundColor: SilkColors.orange, minimumSize: const Size.fromHeight(52)),
+            icon: const Icon(LucideIcons.packageCheck, size: 20),
+            label: const Text('Confirmar check-in', style: TextStyle(fontSize: 16)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepBar extends StatelessWidget {
+  const _StepBar({required this.step});
+
+  final int step;
+
+  static const _labels = ['Check-in carga', 'En ruta', 'Llegando', 'Entregado'];
+  static const _off = Color(0xFFE2E8F0);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      key: const Key('dispatch-step-bar'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < _labels.length; i++)
+          Expanded(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: _line(i == 0 ? Colors.transparent : (i <= step ? SilkColors.primary : _off))),
+                    Container(
+                      width: i == step ? 22 : 16,
+                      height: i == step ? 22 : 16,
+                      decoration: BoxDecoration(
+                        color: i <= step ? SilkColors.primary : _off,
+                        shape: BoxShape.circle,
+                        border: i == step
+                            ? Border.all(color: SilkColors.primary.withValues(alpha: 0.3), width: 4)
+                            : null,
+                      ),
+                      child: i < step ? const Icon(Icons.check, size: 11, color: Colors.white) : null,
+                    ),
+                    Expanded(
+                      child: _line(
+                        i == _labels.length - 1 ? Colors.transparent : (i < step ? SilkColors.primary : _off),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _labels[i],
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: i == step ? FontWeight.w800 : FontWeight.w500,
+                    color: i == step ? SilkColors.ink : SilkColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _line(Color color) => Container(height: 3, color: color);
+}
+
+/// Aviso para quien solo sigue el despacho (admin, bodega o con permiso de monitoreo).
+class _MonitorNote extends StatelessWidget {
+  const _MonitorNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('monitor-note'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: SilkColors.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: const Row(
+        children: [
+          Icon(LucideIcons.eye, size: 16, color: SilkColors.primary),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Modo seguimiento: el check-in, el GPS y la entrega los registra el conductor asignado.',
+              style: TextStyle(fontSize: 12.5, color: SilkColors.ink),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Mapa con calles (OpenStreetMap), la ruta recorrida, la salida y la posición actual.
+class _RouteMap extends StatelessWidget {
+  const _RouteMap({required this.dispatch, this.height = 200});
+
+  final LiveDispatch dispatch;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final route = [for (final p in dispatch.breadcrumbs) LatLng(p.lat, p.lng)];
+    final current = dispatch.hasCoordinates
+        ? LatLng(dispatch.lastLat!, dispatch.lastLng!)
+        : (route.isNotEmpty ? route.last : null);
+    final start = dispatch.pickupLat != null && dispatch.pickupLng != null
+        ? LatLng(dispatch.pickupLat!, dispatch.pickupLng!)
+        : (route.isNotEmpty ? route.first : null);
+    final points = [...route, ?current, ?start];
+    final fit = points.length >= 2
+        ? CameraFit.coordinates(coordinates: points, padding: const EdgeInsets.fromLTRB(36, 36, 36, 44), maxZoom: 16)
+        : null;
+
+    return Container(
+      key: const Key('route-map'),
+      height: height,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
+      child: FlutterMap(
+        options: MapOptions(
+          initialCenter: current ?? const LatLng(10.3545, -75.5092),
+          initialZoom: 15,
+          initialCameraFit: fit,
+          // Sin arrastre con un dedo: dentro de la lista ese gesto debe desplazar la pantalla.
+          interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.pinchZoom | InteractiveFlag.doubleTapZoom,
+          ),
+        ),
+        children: [
+          TileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'co.ilk.silk_mobile',
+          ),
+          if (route.length >= 2)
+            PolylineLayer(
+              polylines: [Polyline(points: route, strokeWidth: 4.5, color: SilkColors.primary)],
+            ),
+          MarkerLayer(
+            markers: [
+              if (start != null)
+                Marker(
+                  point: start,
+                  width: 18,
+                  height: 18,
+                  child: _MapDot(color: SilkColors.orange),
+                ),
+              if (current != null)
+                Marker(
+                  point: current,
+                  width: 34,
+                  height: 34,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: dispatch.isCompleted ? SilkColors.success : SilkColors.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2.5),
+                      boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6)],
+                    ),
+                    child: const Icon(LucideIcons.truck, size: 17, color: Colors.white),
+                  ),
+                ),
+            ],
+          ),
+          const SimpleAttributionWidget(source: Text('OpenStreetMap')),
+        ],
+      ),
+    );
+  }
+}
+
+class _MapDot extends StatelessWidget {
+  const _MapDot({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: color,
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white, width: 2.5),
+    ),
+  );
+}
+
+class _SavedRouteCard extends StatelessWidget {
+  const _SavedRouteCard({required this.dispatch});
+
+  final LiveDispatch dispatch;
+
+  @override
+  Widget build(BuildContext context) {
+    final minutes =
+        dispatch.durationMinutes ??
+        (dispatch.deliveredAt?.difference(dispatch.checkedInAt ?? dispatch.createdAt).inMinutes);
+    final km = dispatch.distanceKm;
+    final visual = _statusVisual(dispatch.status);
+    return SilkCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (dispatch.isScaffoldCargo) ...[const ScaffoldIcon(size: 26), const SizedBox(width: 8)],
+              Expanded(
+                child: Text(
+                  dispatch.projectName.isNotEmpty ? dispatch.projectName : 'Frente Mamonal',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                visual.label,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: visual.color),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            [
+              if (dispatch.code.isNotEmpty) dispatch.code,
+              if (dispatch.driverName.isNotEmpty) dispatch.driverName,
+              formatDateTime(dispatch.deliveredAt ?? dispatch.lastPingAt ?? dispatch.createdAt),
+            ].join(' · '),
+            style: const TextStyle(fontSize: 12, color: SilkColors.muted),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _MetricTile(
+                  icon: LucideIcons.clock,
+                  iconColor: SilkColors.primary,
+                  label: 'Duración',
+                  value: minutes != null && minutes >= 0 ? '$minutes min' : 'Sin dato',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _MetricTile(
+                  icon: LucideIcons.route,
+                  iconColor: SilkColors.primary,
+                  label: 'Distancia',
+                  value: km != null ? '${km.toStringAsFixed(1)} km' : 'Sin dato',
+                ),
+              ),
+            ],
+          ),
+          if (dispatch.breadcrumbs.length >= 2) ...[
+            const SizedBox(height: 10),
+            _RouteMap(dispatch: dispatch, height: 170),
+          ],
+        ],
+      ),
+    );
+  }
 }

@@ -7,7 +7,7 @@ import {
   setMovementTypeActive,
   updateMovementType,
 } from '@/application/use-cases/manage-movement-types';
-import { canManageCatalog } from '@/domain/catalog';
+import { canManageMovementTypes } from '@/domain/catalog';
 import { AppError } from '@/domain/errors';
 import { getContainer } from '@/infrastructure/container';
 
@@ -25,7 +25,7 @@ const fromForm = (form: FormData): Record<string, unknown> => ({
 /** Solo el administrador gestiona tipos; la API lo vuelve a exigir. */
 const admin = async () => {
   const container = await getContainer();
-  if (!canManageCatalog(container.session.user.role)) redirect('/inventario');
+  if (!canManageMovementTypes(container.session.user)) redirect('/inventario');
   return container;
 };
 
