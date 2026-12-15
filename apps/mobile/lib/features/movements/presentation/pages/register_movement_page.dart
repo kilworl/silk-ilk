@@ -697,6 +697,13 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
     final pickup = _pickup.text.trim();
 
     try {
+      final normalizedPurpose = switch (widget.purpose) {
+        'salida' => 'entrega',
+        'devolucion' => 'traslado',
+        'envio_mantenimiento' => 'mantenimiento',
+        'traslado' || 'mantenimiento' || 'compra' || 'entrega' => widget.purpose,
+        _ => 'traslado',
+      };
       await ref
           .read(trackingRepositoryProvider)
           .createDispatch(
@@ -705,7 +712,7 @@ class _CreateDispatchSheetState extends ConsumerState<_CreateDispatchSheet> {
             vehicle: vehicle,
             itemsSummary: widget.itemsSummary,
             cargoType: 'herramienta',
-            purpose: widget.purpose,
+            purpose: normalizedPurpose,
             pickupLocation: pickup.isNotEmpty ? pickup : null,
           );
       if (!mounted) return;

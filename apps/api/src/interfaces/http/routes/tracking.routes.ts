@@ -13,7 +13,10 @@ const CreateDispatchBody = z.object({
   driverUserId: z.string().trim().min(1).max(64).optional(),
   driverType: z.string().trim().min(1).max(60).optional(),
   vehicle: z.string().trim().min(1).max(120).optional(),
-  purpose: z.enum(['traslado', 'mantenimiento', 'compra', 'entrega']).optional(),
+  purpose: z
+    .enum(['traslado', 'mantenimiento', 'compra', 'entrega', 'salida', 'devolucion'])
+    .transform((v) => (v === 'salida' ? 'entrega' : v === 'devolucion' ? 'traslado' : v))
+    .optional(),
   cargoType: z.enum(['andamio', 'herramienta', 'equipo', 'material']).optional(),
   pickupLocation: z.string().trim().min(1).max(200).optional(),
   initialStatus: z.enum(['pendiente_checkin', 'en_camino']).optional(),
