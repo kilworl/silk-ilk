@@ -48,9 +48,9 @@ class MovementType {
   );
   static const devolucion = MovementType(
     apiValue: 'devolucion',
-    label: 'Devolución a bodega',
-    description: 'Vuelve a bodega desde una obra o desde un préstamo.',
-    from: [AssetStatus.enUso, AssetStatus.prestado],
+    label: 'Devolución a bodega / oficina',
+    description: 'Vuelve a bodega u oficina desde obra, préstamo, daño o mantenimiento y queda disponible.',
+    from: [AssetStatus.enUso, AssetStatus.prestado, AssetStatus.danado, AssetStatus.mantenimiento],
     to: AssetStatus.disponible,
   );
   static const envioMantenimiento = MovementType(
@@ -62,9 +62,9 @@ class MovementType {
   );
   static const retornoMantenimiento = MovementType(
     apiValue: 'retorno_mantenimiento',
-    label: 'Retorno de mantenimiento',
-    description: 'Termina el mantenimiento y queda disponible.',
-    from: [AssetStatus.mantenimiento],
+    label: 'Reparado · Retorno a disponible',
+    description: 'Queda reparado o listo tras mantenimiento y vuelve a estar disponible.',
+    from: [AssetStatus.mantenimiento, AssetStatus.danado],
     to: AssetStatus.disponible,
   );
   static const prestamo = MovementType(
@@ -77,9 +77,9 @@ class MovementType {
   );
   static const reporteDano = MovementType(
     apiValue: 'reporte_dano',
-    label: 'Reporte de daño',
+    label: 'Reportar daño',
     description: 'Se reporta un daño; se exige evidencia fotográfica.',
-    from: [AssetStatus.disponible, AssetStatus.enUso, AssetStatus.prestado],
+    from: [AssetStatus.disponible, AssetStatus.enUso, AssetStatus.prestado, AssetStatus.mantenimiento],
     to: AssetStatus.danado,
     requiresPhotos: true,
   );
@@ -106,7 +106,7 @@ class MovementType {
   );
   static const inspeccion = MovementType(
     apiValue: 'inspeccion',
-    label: 'Inspección',
+    label: 'Revisión / Inspección',
     description: 'Revisión de campo: no cambia el estado, deja fotos y comentarios.',
     from: [
       AssetStatus.disponible,

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -16,7 +17,7 @@ import '../../domain/entities/movement_type.dart';
 import '../controllers/asset_media_controller.dart';
 import '../controllers/asset_providers.dart';
 import '../widgets/asset_media_section.dart';
-import '../widgets/movement_chip.dart';
+import '../widgets/guided_360_sheet.dart';
 import '../widgets/status_chip.dart';
 
 /// Paso 2: ficha del activo con los movimientos permitidos según su estado.
@@ -152,26 +153,31 @@ class _AssetDetail extends ConsumerWidget {
             canEdit: canMove,
             isScaffold: asset.type == AssetType.andamio || asset.code.toUpperCase().startsWith('AND-'),
           ),
+          if (canMove) ...[
+            const SizedBox(height: 16),
+            _Inspection360Button(
+              onTap: () => showGuided360Sheet(context, assetId: asset.id, assetName: asset.name),
+            ),
+          ],
           if (canMove && allowed.isNotEmpty) ...[
             const SizedBox(height: 20),
             const Text('Registrar movimiento', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            const Text(
-              'Toca la acción que vas a realizar con esta herramienta:',
-              style: TextStyle(fontSize: 13, color: SilkColors.muted),
+            Text(
+              'Acciones disponibles para estado "${asset.status.label}":',
+              style: const TextStyle(fontSize: 13, color: SilkColors.muted),
             ),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            Column(
               children: [
-                for (final type in allowed)
-                  MovementChip(
-                    key: Key('move-${type.apiValue}'),
-                    code: type.apiValue,
-                    label: type.label,
-                    onTap: () => context.push('/assets/${asset.id}/move/${type.apiValue}'),
+                for (var i = 0; i < allowed.length; i++) ...[
+                  _MovementActionTile(
+                    key: Key('move-${allowed[i].apiValue}'),
+                    type: allowed[i],
+                    onTap: () => context.push('/assets/${asset.id}/move/${allowed[i].apiValue}'),
                   ),
+                  if (i < allowed.length - 1) const SizedBox(height: 8),
+                ],
               ],
             ),
           ],
@@ -205,6 +211,7 @@ class _AssetDetail extends ConsumerWidget {
                             catalog?.person(items[i].responsibleId)?.name,
                             items[i].location,
                           ].whereType<String>().join(' · '),
+                          notes: items[i].notes,
                           last: i == items.length - 1,
                         ),
                     ],
@@ -261,17 +268,180 @@ class _Tag extends StatelessWidget {
   );
 }
 
+class _Inspection360Button extends StatelessWidget {
+  const _Inspection360Button({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: SilkColors.primary.withValues(alpha: 0.08),
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      key: const Key('asset-inspection-360'),
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: SilkColors.primary.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: SilkColors.primary,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(LucideIcons.rotate3d, color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Inspección 360°',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: SilkColors.ink),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Captura fotos guiadas alrededor de la herramienta.',
+                    style: TextStyle(fontSize: 12.5, color: SilkColors.muted),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: SilkColors.primary),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _MovementActionTile extends StatelessWidget {
+  const _MovementActionTile({required this.type, required this.onTap, super.key});
+
+  final MovementType type;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = SilkTokens.forCode(type.apiValue);
+    final description = type.description?.trim();
+
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: style.soft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(style.icon, color: style.color, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            type.label,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: SilkColors.ink,
+                            ),
+                          ),
+                        ),
+                        if (type.requiresPhotos) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: style.soft,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.photo_camera_outlined, size: 11, color: style.color),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'Foto',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: style.color,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (description != null && description.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        description,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5, color: SilkColors.muted),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right, color: style.color),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _TimelineItem extends StatelessWidget {
-  const _TimelineItem({required this.code, required this.title, required this.subtitle, required this.last});
+  const _TimelineItem({
+    required this.code,
+    required this.title,
+    required this.subtitle,
+    required this.last,
+    this.notes,
+  });
 
   final String code;
   final String title;
   final String subtitle;
+  final String? notes;
   final bool last;
 
   @override
   Widget build(BuildContext context) {
     final color = SilkTokens.forCode(code).color;
+    final cleanNotes = notes?.trim();
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,6 +478,22 @@ class _TimelineItem extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(subtitle, style: const TextStyle(color: SilkColors.muted, fontSize: 13)),
+                  if (cleanNotes != null && cleanNotes.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Text(
+                        cleanNotes,
+                        style: const TextStyle(fontSize: 12.5, color: SilkColors.ink),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

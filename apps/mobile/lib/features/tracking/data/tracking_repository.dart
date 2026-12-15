@@ -106,7 +106,13 @@ class LiveDispatch {
 
   bool get isCheckedIn => checkedInAt != null;
 
-  bool get isCompleted => status == 'entregado' || status == 'cancelado';
+  bool get isCompleted {
+    final normalized = status.toLowerCase();
+    return normalized == 'entregado' ||
+        normalized == 'delivered' ||
+        normalized == 'completado' ||
+        normalized == 'cancelado';
+  }
 
   bool get hasCoordinates => lastLat != null && lastLng != null;
 
@@ -203,11 +209,11 @@ class TrackingRepository {
     String? driverName,
   }) async {
     final body = <String, dynamic>{
-      if (lat != null) 'lat': lat,
-      if (lng != null) 'lng': lng,
+      'lat': ?lat,
+      'lng': ?lng,
       if (pickupLocation != null && pickupLocation.isNotEmpty) 'pickupLocation': pickupLocation,
-      if (cargoType != null) 'cargoType': cargoType,
-      if (checkinMediaUrl != null) 'checkinMediaUrl': checkinMediaUrl,
+      'cargoType': ?cargoType,
+      'checkinMediaUrl': ?checkinMediaUrl,
       if (driverName != null && driverName.isNotEmpty) 'driverName': driverName,
     };
     final json = await _api.post('/tracking/public/${Uri.encodeComponent(token)}/checkin', body);
@@ -223,13 +229,21 @@ class TrackingRepository {
     double? accuracy,
     double? speedKmh,
     String? status,
+    String? note,
+    String? signatureDataUrl,
+    String? deliveryMediaUrl,
   }) async {
     final body = <String, dynamic>{
-      if (lat != null) 'lat': lat,
-      if (lng != null) 'lng': lng,
-      if (accuracy != null) 'accuracy': accuracy,
-      if (speedKmh != null) 'speedKmh': speedKmh,
-      if (status != null) 'status': status,
+      'lat': ?lat,
+      'lng': ?lng,
+      'accuracy': ?accuracy,
+      'speedKmh': ?speedKmh,
+      'status': ?status,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      if (signatureDataUrl != null && signatureDataUrl.trim().isNotEmpty)
+        'signatureDataUrl': signatureDataUrl.trim(),
+      if (deliveryMediaUrl != null && deliveryMediaUrl.trim().isNotEmpty)
+        'deliveryMediaUrl': deliveryMediaUrl.trim(),
     };
     final json = await _api.post('/tracking/public/${Uri.encodeComponent(token)}/ping', body);
     final payload = json['dispatch'] ?? json['item'] ?? json['data'];
@@ -237,6 +251,35 @@ class TrackingRepository {
       return LiveDispatch.fromJson(payload);
     }
     return null;
+  }
+
+  Future<LiveDispatch?> completeDelivery(
+    String token, {
+    double? lat,
+    double? lng,
+    double? accuracy,
+    String? receiverName,
+    String? deliveryNotes,
+    String? signatureDataUrl,
+    String? deliveryMediaUrl,
+  }) {
+    final parts = <String>[
+      if (receiverName != null && receiverName.trim().isNotEmpty) 'Recibe: ${receiverName.trim()}',
+      if (deliveryNotes != null && deliveryNotes.trim().isNotEmpty) deliveryNotes.trim(),
+    ];
+    final combinedNote = parts.join(' · ');
+    final safeNote = combinedNote.length > 500 ? combinedNote.substring(0, 500) : combinedNote;
+
+    return sendPing(
+      token,
+      lat: lat,
+      lng: lng,
+      accuracy: accuracy,
+      status: 'entregado',
+      note: safeNote.isNotEmpty ? safeNote : null,
+      signatureDataUrl: signatureDataUrl,
+      deliveryMediaUrl: deliveryMediaUrl,
+    );
   }
 }
 

@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +18,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/scaffold_icon.dart';
 import '../../../../core/widgets/silk_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../phase1/presentation/widgets/mobile_signature_pad.dart';
 import '../../data/tracking_repository.dart';
 
 /// Despachos en vivo y transmisión GPS en tiempo real para bodegueros y conductores.
@@ -42,6 +47,7 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
   bool _sendingPing = false;
   final Set<String> _markingDelivered = <String>{};
   final Set<String> _checkingIn = <String>{};
+  _DeliverySuccessInfo? _lastDeliverySuccess;
   int _tab = 0;
   Set<String> _perms = const {};
   String? _myId;
@@ -235,12 +241,29 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     }
   }
 
-  Future<void> _markDelivered(LiveDispatch dispatch) async {
+  Future<void> _confirmArrivalAndDelivery(LiveDispatch dispatch) async {
     if (_markingDelivered.contains(dispatch.id)) return;
     if (dispatch.trackingToken.isEmpty) {
       _showSnack('Este despacho aún no tiene enlace de seguimiento activo.', isError: true);
       return;
     }
+
+    final user = ref.read(authControllerProvider).value?.user;
+    final defaultReceiver = (user?.name.trim().isNotEmpty ?? false)
+        ? user!.name.trim()
+        : dispatch.driverName.trim();
+
+    final confirmation = await showModalBottomSheet<_ArrivalConfirmationResult>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _ConfirmArrivalSheet(dispatch: dispatch, defaultReceiverName: defaultReceiver),
+    );
+
+    if (confirmation == null || !mounted) return;
 
     if (_streamingDispatchId == dispatch.id) {
       await _stopGpsStream(notify: false);
@@ -248,15 +271,49 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
 
     setState(() => _markingDelivered.add(dispatch.id));
     try {
+      Position? position;
+      try {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        final permission = await Geolocator.checkPermission();
+        if (serviceEnabled &&
+            (permission == LocationPermission.always || permission == LocationPermission.whileInUse)) {
+          position = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              timeLimit: Duration(seconds: 8),
+            ),
+          );
+        }
+      } catch (_) {
+        position = null;
+      }
+
       final repo = ref.read(trackingRepositoryProvider);
-      await repo.sendPing(dispatch.trackingToken, status: 'entregado');
+      await repo.completeDelivery(
+        dispatch.trackingToken,
+        lat: position?.latitude ?? dispatch.lastLat,
+        lng: position?.longitude ?? dispatch.lastLng,
+        accuracy: position?.accuracy,
+        receiverName: confirmation.receiverName,
+        deliveryNotes: confirmation.observations,
+        signatureDataUrl: confirmation.signatureDataUrl,
+        deliveryMediaUrl: confirmation.photoDataUrl,
+      );
+
       if (!mounted) return;
-      _showSnack('Despacho marcado como entregado.');
+      setState(() {
+        _lastDeliverySuccess = _DeliverySuccessInfo(
+          code: dispatch.code,
+          projectName: dispatch.projectName.isNotEmpty ? dispatch.projectName : 'Destino confirmado',
+          receiverName: confirmation.receiverName,
+        );
+      });
+      _showSnack('Llegada confirmada y entrega cerrada con firma y foto.');
       await _loadDispatches();
     } catch (e) {
       if (!mounted) return;
       _showSnack(
-        humanizeError(e, fallback: 'No pudimos marcar el despacho como entregado. Intenta de nuevo.'),
+        humanizeError(e, fallback: 'No pudimos confirmar la entrega. Revisa tu conexión e intenta de nuevo.'),
         isError: true,
       );
     } finally {
@@ -448,6 +505,14 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
       children: [
+        if (_lastDeliverySuccess != null) ...[
+          _DeliverySuccessBanner(
+            info: _lastDeliverySuccess!,
+            onScanQr: () => unawaited(context.push('/scan')),
+            onDismiss: () => setState(() => _lastDeliverySuccess = null),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (_dispatches.any(_canDrive)) ...[
           _DriverGpsGuideCard(
             isBroadcasting: _streamingDispatchId != null,
@@ -552,7 +617,7 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
             isMarkingDelivered: _markingDelivered.contains(dispatch.id),
             isCheckingIn: _checkingIn.contains(dispatch.id),
             onToggleGps: () => unawaited(_toggleGpsStream(dispatch)),
-            onMarkDelivered: () => unawaited(_markDelivered(dispatch)),
+            onMarkDelivered: () => unawaited(_confirmArrivalAndDelivery(dispatch)),
             onCheckIn: () => unawaited(_checkIn(dispatch)),
           ),
           const SizedBox(height: 12),
@@ -625,7 +690,7 @@ class _DriverGpsGuideCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Paso 1: Elige o crea tu envío · Paso 2: Toca Transmitir GPS · Paso 3: Marca Entregado al llegar',
+            'Paso 1: Elige o crea tu envío · Paso 2: Toca Transmitir GPS · Paso 3: Confirma llegada con foto y firma',
             style: TextStyle(fontSize: 12, color: SilkColors.ink, height: 1.35),
           ),
         ],
@@ -854,57 +919,52 @@ class _DispatchCard extends StatelessWidget {
               ),
             ],
           ),
-          if (!dispatch.isCompleted && !canDrive) ...[
-            const SizedBox(height: 12),
-            const _MonitorNote(),
-          ] else if (!dispatch.isCompleted) ...[
-            if (!dispatch.isCheckedIn) ...[
+          if (!dispatch.isCompleted) ...[
+            if (!canDrive) ...[
+              const SizedBox(height: 12),
+              const _MonitorNote(),
+            ] else ...[
+              if (!dispatch.isCheckedIn) ...[
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  key: Key('checkin-${dispatch.id}'),
+                  onPressed: isCheckingIn ? null : onCheckIn,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: SilkColors.orange,
+                    minimumSize: const Size.fromHeight(52),
+                  ),
+                  icon: isCheckingIn
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(LucideIcons.packageCheck, size: 20),
+                  label: Text(
+                    isCheckingIn ? 'Registrando check-in...' : 'Check-in de carga',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               FilledButton.icon(
-                key: Key('checkin-${dispatch.id}'),
-                onPressed: isCheckingIn ? null : onCheckIn,
+                onPressed: onToggleGps,
                 style: FilledButton.styleFrom(
-                  backgroundColor: SilkColors.orange,
-                  minimumSize: const Size.fromHeight(52),
+                  backgroundColor: isStreaming ? SilkColors.danger : SilkColors.primary,
+                  minimumSize: const Size.fromHeight(48),
                 ),
-                icon: isCheckingIn
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(LucideIcons.packageCheck, size: 20),
+                icon: Icon(isStreaming ? LucideIcons.square : LucideIcons.navigation, size: 18),
                 label: Text(
-                  isCheckingIn ? 'Registrando check-in...' : 'Check-in de carga',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  isStreaming ? 'Detener GPS' : 'Transmitir GPS en vivo',
+                  style: const TextStyle(fontSize: 15),
                 ),
               ),
             ],
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: onToggleGps,
-              style: FilledButton.styleFrom(
-                backgroundColor: isStreaming ? SilkColors.danger : SilkColors.primary,
-                minimumSize: const Size.fromHeight(48),
-              ),
-              icon: Icon(isStreaming ? LucideIcons.square : LucideIcons.navigation, size: 18),
-              label: Text(
-                isStreaming ? 'Detener GPS' : 'Transmitir GPS en vivo',
-                style: const TextStyle(fontSize: 15),
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: isMarkingDelivered ? null : onMarkDelivered,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(46),
-                foregroundColor: SilkColors.success,
-                side: const BorderSide(color: SilkColors.success),
-              ),
-              icon: isMarkingDelivered
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(LucideIcons.circleCheck, size: 18),
-              label: const Text('Marcar entregado', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            _ArrivalConfirmationBanner(
+              dispatch: dispatch,
+              isSubmitting: isMarkingDelivered,
+              onConfirmArrival: onMarkDelivered,
             ),
           ] else if (dispatch.lastPingAt != null) ...[
             const SizedBox(height: 8),
@@ -1282,10 +1342,14 @@ class _PurposePill extends StatelessWidget {
 }
 
 ({String label, Color color, IconData icon}) _statusVisual(String status) {
-  return switch (status) {
+  return switch (status.toLowerCase()) {
     'en_ruta' => (label: 'En ruta', color: SilkColors.primary, icon: LucideIcons.navigation),
     'en_sitio' => (label: 'En sitio', color: const Color(0xFF8B5CF6), icon: LucideIcons.mapPin),
-    'entregado' => (label: 'Entregado', color: SilkColors.success, icon: LucideIcons.circleCheck),
+    'entregado' || 'delivered' || 'completado' => (
+      label: 'Entregado',
+      color: SilkColors.success,
+      icon: LucideIcons.circleCheck,
+    ),
     'retrasado' => (label: 'Retrasado', color: SilkColors.danger, icon: LucideIcons.triangleAlert),
     'cancelado' => (label: 'Cancelado', color: SilkColors.muted, icon: LucideIcons.circleX),
     'programado' || 'preparando' => (label: 'Preparando', color: SilkColors.warning, icon: LucideIcons.clock),
@@ -1316,8 +1380,9 @@ String _relativePing(DateTime pingAt) {
 }
 
 int _dispatchStep(LiveDispatch d) {
-  if (d.status == 'entregado') return 3;
-  if (d.status == 'en_sitio') return 2;
+  final s = d.status.toLowerCase();
+  if (s == 'entregado' || s == 'delivered' || s == 'completado') return 3;
+  if (s == 'en_sitio' || s == 'llegando') return 2;
   if (d.isCheckedIn) return 1;
   return 0;
 }
@@ -1574,7 +1639,7 @@ class _RouteMap extends StatelessWidget {
                   point: start,
                   width: 18,
                   height: 18,
-                  child: _MapDot(color: SilkColors.orange),
+                  child: const _MapDot(color: SilkColors.orange),
                 ),
               if (current != null)
                 Marker(
@@ -1593,7 +1658,9 @@ class _RouteMap extends StatelessWidget {
                 ),
             ],
           ),
-          const SimpleAttributionWidget(source: Text('OpenStreetMap')),
+          SimpleAttributionLayer(
+            builder: (_) => const Text('OpenStreetMap', style: TextStyle(fontSize: 11)),
+          ),
         ],
       ),
     );
@@ -1681,6 +1748,596 @@ class _SavedRouteCard extends StatelessWidget {
             const SizedBox(height: 10),
             _RouteMap(dispatch: dispatch, height: 170),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DeliverySuccessInfo {
+  const _DeliverySuccessInfo({
+    required this.code,
+    required this.projectName,
+    required this.receiverName,
+  });
+
+  final String code;
+  final String projectName;
+  final String receiverName;
+}
+
+class _DeliverySuccessBanner extends StatelessWidget {
+  const _DeliverySuccessBanner({
+    required this.info,
+    required this.onScanQr,
+    required this.onDismiss,
+  });
+
+  final _DeliverySuccessInfo info;
+  final VoidCallback onScanQr;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = [
+      if (info.code.isNotEmpty) info.code,
+      info.projectName,
+      if (info.receiverName.isNotEmpty) 'Recibe: ${info.receiverName}',
+    ].join(' · ');
+
+    return Container(
+      key: const Key('delivery-success-banner'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: SilkColors.success.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: SilkColors.success.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(color: SilkColors.success, shape: BoxShape.circle),
+                child: const Icon(LucideIcons.circleCheck, color: Colors.white, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '¡Llegada confirmada y ruta cerrada!',
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: Color(0xFF14532D)),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$subtitle · Firma y evidencia fotográfica guardadas.',
+                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF166534), height: 1.3),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Cerrar aviso',
+                onPressed: onDismiss,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(LucideIcons.x, size: 16, color: Color(0xFF166534)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            key: const Key('delivery-success-scan-btn'),
+            onPressed: onScanQr,
+            style: FilledButton.styleFrom(
+              backgroundColor: SilkColors.success,
+              minimumSize: const Size.fromHeight(44),
+            ),
+            icon: const Icon(LucideIcons.qrCode, size: 18),
+            label: const Text(
+              'Escanear QR / Revisar herramienta',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArrivalConfirmationBanner extends StatelessWidget {
+  const _ArrivalConfirmationBanner({
+    required this.dispatch,
+    required this.isSubmitting,
+    required this.onConfirmArrival,
+  });
+
+  final LiveDispatch dispatch;
+  final bool isSubmitting;
+  final VoidCallback? onConfirmArrival;
+
+  @override
+  Widget build(BuildContext context) {
+    final destination = dispatch.projectName.isNotEmpty ? dispatch.projectName : 'tu destino';
+    return Container(
+      key: Key('arrival-banner-${dispatch.id}'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: SilkColors.success.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: SilkColors.success.withValues(alpha: 0.38)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.mapPinCheck, size: 17, color: SilkColors.success),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '¿Llegaste a tu destino? ($destination)',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF14532D),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Registra evidencia fotográfica y firma electrónica para cerrar la ruta.',
+            style: TextStyle(fontSize: 12, color: Color(0xFF166534)),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            key: Key('confirm-arrival-${dispatch.id}'),
+            onPressed: isSubmitting ? null : onConfirmArrival,
+            style: FilledButton.styleFrom(
+              backgroundColor: SilkColors.success,
+              minimumSize: const Size.fromHeight(48),
+            ),
+            icon: isSubmitting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Icon(LucideIcons.circleCheck, size: 18),
+            label: Text(
+              isSubmitting
+                  ? 'Confirmando entrega...'
+                  : '¿Llegaste a tu destino? Confirmar entrega con firma y foto',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArrivalConfirmationResult {
+  const _ArrivalConfirmationResult({
+    required this.receiverName,
+    required this.signatureDataUrl,
+    required this.photoDataUrl,
+    this.observations = '',
+  });
+
+  final String receiverName;
+  final String signatureDataUrl;
+  final String photoDataUrl;
+  final String observations;
+}
+
+class _ConfirmArrivalSheet extends StatefulWidget {
+  const _ConfirmArrivalSheet({
+    required this.dispatch,
+    required this.defaultReceiverName,
+  });
+
+  final LiveDispatch dispatch;
+  final String defaultReceiverName;
+
+  @override
+  State<_ConfirmArrivalSheet> createState() => _ConfirmArrivalSheetState();
+}
+
+class _ConfirmArrivalSheetState extends State<_ConfirmArrivalSheet> {
+  static const int _maxPhotoBytes = 1400000;
+
+  final ImagePicker _imagePicker = ImagePicker();
+  final MobileSignatureController _signatureController = MobileSignatureController();
+  late final TextEditingController _receiverController;
+  final TextEditingController _observationsController = TextEditingController();
+
+  bool _arrivalConfirmed = true;
+  Uint8List? _photoBytes;
+  String? _photoDataUrl;
+  bool _pickingPhoto = false;
+  bool _exporting = false;
+  String? _validationError;
+
+  @override
+  void initState() {
+    super.initState();
+    _receiverController = TextEditingController(text: widget.defaultReceiverName);
+  }
+
+  @override
+  void dispose() {
+    _signatureController.dispose();
+    _receiverController.dispose();
+    _observationsController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    if (_pickingPhoto) return;
+    setState(() {
+      _pickingPhoto = true;
+      _validationError = null;
+    });
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 72,
+      );
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > _maxPhotoBytes) {
+        setState(() {
+          _validationError = 'La foto seleccionada es muy pesada. Intenta tomar otra o elegir una más liviana.';
+        });
+        return;
+      }
+      final mime = picked.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      setState(() {
+        _photoBytes = bytes;
+        _photoDataUrl = 'data:$mime;base64,${base64Encode(bytes)}';
+        _validationError = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _validationError = humanizeError(
+          e,
+          fallback: 'No pudimos acceder a la cámara o galería. Verifica los permisos e intenta de nuevo.',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _pickingPhoto = false);
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_exporting) return;
+
+    if (!_arrivalConfirmed) {
+      setState(() => _validationError = 'Marca la confirmación de llegada al destino para continuar.');
+      return;
+    }
+
+    final receiver = _receiverController.text.trim();
+    if (receiver.isEmpty) {
+      setState(() => _validationError = 'Ingresa el nombre de quien recibe la entrega.');
+      return;
+    }
+
+    if (_photoBytes == null || _photoDataUrl == null) {
+      setState(() => _validationError = 'Adjunta una evidencia fotográfica de llegada (cámara o galería).');
+      return;
+    }
+
+    if (!_signatureController.hasSignature) {
+      setState(() => _validationError = 'La firma electrónica de recepción es obligatoria para cerrar la ruta.');
+      return;
+    }
+
+    setState(() {
+      _exporting = true;
+      _validationError = null;
+    });
+
+    try {
+      final signatureDataUrl = await _signatureController.toPngDataUrl();
+      if (!mounted) return;
+      if (signatureDataUrl == null || signatureDataUrl.isEmpty) {
+        setState(() {
+          _exporting = false;
+          _validationError = 'No pudimos procesar la firma. Intenta firmar nuevamente.';
+        });
+        return;
+      }
+
+      Navigator.of(context).pop(
+        _ArrivalConfirmationResult(
+          receiverName: receiver,
+          signatureDataUrl: signatureDataUrl,
+          photoDataUrl: _photoDataUrl!,
+          observations: _observationsController.text.trim(),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _exporting = false;
+        _validationError = humanizeError(e, fallback: 'No pudimos preparar la confirmación. Intenta de nuevo.');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final destination = widget.dispatch.projectName.isNotEmpty ? widget.dispatch.projectName : 'tu destino';
+    final hasPhoto = _photoBytes != null;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: SilkColors.success.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(LucideIcons.mapPinCheck, size: 20, color: SilkColors.success),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Confirmar llegada al destino',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
+                    if (widget.dispatch.code.isNotEmpty)
+                      Text(
+                        '${widget.dispatch.code} · $destination',
+                        style: const TextStyle(fontSize: 12.5, color: SilkColors.muted),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          InkWell(
+            onTap: () => setState(() => _arrivalConfirmed = !_arrivalConfirmed),
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: (_arrivalConfirmed ? SilkColors.success : SilkColors.muted).withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: (_arrivalConfirmed ? SilkColors.success : SilkColors.border).withValues(alpha: 0.55),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: _arrivalConfirmed,
+                    activeColor: SilkColors.success,
+                    onChanged: (value) => setState(() => _arrivalConfirmed = value ?? false),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Confirmo que llegué a $destination',
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: SilkColors.ink),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Se guardará la ubicación GPS actual, evidencia fotográfica y firma de recepción.',
+                          style: TextStyle(fontSize: 12, color: SilkColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('arrival-receiver-input'),
+            controller: _receiverController,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: 'Quien recibe',
+              hintText: 'Nombre completo de quien recibe en obra o bodega',
+              prefixIcon: Icon(LucideIcons.userCheck, size: 18),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Icon(LucideIcons.camera, size: 16, color: SilkColors.primary),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Evidencia fotográfica de llegada',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: SilkColors.ink),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (hasPhoto ? SilkColors.success : SilkColors.warning).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  hasPhoto ? 'Foto lista' : 'Requerida',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: hasPhoto ? SilkColors.success : SilkColors.warning,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('arrival-camera-btn'),
+                  onPressed: _pickingPhoto ? null : () => unawaited(_pickPhoto(ImageSource.camera)),
+                  icon: const Icon(LucideIcons.camera, size: 17),
+                  label: const Text('Tomar foto'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('arrival-gallery-btn'),
+                  onPressed: _pickingPhoto ? null : () => unawaited(_pickPhoto(ImageSource.gallery)),
+                  icon: const Icon(LucideIcons.image, size: 17),
+                  label: const Text('Galería'),
+                ),
+              ),
+            ],
+          ),
+          if (hasPhoto) ...[
+            const SizedBox(height: 10),
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.memory(
+                    _photoBytes!,
+                    height: 150,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(LucideIcons.circleCheck, size: 12, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text(
+                          'Evidencia adjunta',
+                          style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton.filled(
+                    tooltip: 'Quitar foto',
+                    onPressed: () => setState(() {
+                      _photoBytes = null;
+                      _photoDataUrl = null;
+                    }),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black.withValues(alpha: 0.65),
+                      foregroundColor: Colors.white,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(LucideIcons.x, size: 16),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          MobileSignaturePad(
+            controller: _signatureController,
+            height: 165,
+            label: 'Firma electrónica de recepción',
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('arrival-observations-input'),
+            controller: _observationsController,
+            maxLines: 2,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(
+              labelText: 'Observaciones de entrega (opcional)',
+              hintText: 'Ej. Material descargado completo en portería / sin novedades',
+              prefixIcon: Icon(LucideIcons.messageSquare, size: 18),
+            ),
+          ),
+          if (_validationError != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: SilkColors.danger.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: SilkColors.danger.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(LucideIcons.triangleAlert, size: 16, color: SilkColors.danger),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _validationError!,
+                      style: const TextStyle(fontSize: 12.5, color: SilkColors.danger, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            key: const Key('confirm-arrival-submit-btn'),
+            onPressed: _exporting ? null : () => unawaited(_submit()),
+            style: FilledButton.styleFrom(
+              backgroundColor: SilkColors.success,
+              minimumSize: const Size.fromHeight(52),
+            ),
+            icon: _exporting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Icon(LucideIcons.checkCheck, size: 20),
+            label: Text(
+              _exporting ? 'Guardando confirmación...' : 'Confirmar llegada y cerrar ruta',
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
     );
