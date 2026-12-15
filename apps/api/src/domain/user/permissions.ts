@@ -90,6 +90,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'rental:read',
     'material:read',
     'document:read',
+    'dispatch:create',
     'dispatch:drive',
     'user:read',
   ],

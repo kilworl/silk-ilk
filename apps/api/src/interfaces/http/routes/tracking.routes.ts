@@ -64,7 +64,11 @@ export const trackingRoutes =
       async (request, reply) => {
         const body = CreateDispatchBody.parse(request.body);
         const trackingToken = crypto.randomBytes(16).toString('hex');
-        const dispatch = await store.createDispatch({ ...body, trackingToken });
+        const dispatch = await store.createDispatch({
+          ...body,
+          driverUserId: body.driverUserId ?? request.actor.id,
+          trackingToken,
+        });
 
         if (notificationsStore) {
           await notificationsStore.createNotification({
