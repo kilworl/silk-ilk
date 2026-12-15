@@ -40,25 +40,68 @@ class MorePage extends ConsumerWidget {
     }
   }
 
-  bool _canAccess(User? user, String permission, {bool fallback = false}) {
-    if (user == null) return false;
-    if (user.role == Role.admin) return true;
-    if (user.permissions.isNotEmpty) return user.can(permission);
-    return fallback;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).value?.user;
-    final role = user?.role;
-    final isAdminOrBodega = role == Role.admin || role == Role.bodega;
+    final perms = ref.watch(myPermissionsProvider).value ?? {...?user?.permissions};
+    final isAdmin = user?.role == Role.admin;
 
-    final canAlerts = _canAccess(user, 'alert:read', fallback: isAdminOrBodega);
-    final canCreateAsset = _canAccess(user, 'asset:create', fallback: isAdminOrBodega);
-    final canProjects = _canAccess(user, 'project:read', fallback: true);
-    final canMovementTypes = _canAccess(user, 'movement_type:manage', fallback: isAdminOrBodega);
-    final canUsers = _canAccess(user, 'user:manage', fallback: role == Role.admin);
-    final canAudit = _canAccess(user, 'audit:read', fallback: role == Role.admin);
+    bool can(String permission) => isAdmin || perms.contains(permission);
+    bool hasAny(Iterable<String> permissions) => isAdmin || permissions.any(perms.contains);
+
+    final canMovements = hasAny(const ['asset:read', 'movement:create']);
+    final canAlerts = can('alert:read');
+    final canOperations = hasAny(const [
+      'rental:read',
+      'purchase:read',
+      'material:read',
+      'document:read',
+    ]);
+    final canTracking = hasAny(const [
+      'dispatch:create',
+      'dispatch:monitor',
+      'dispatch:drive',
+    ]);
+    final canCreateAsset = can('asset:create');
+    final canProjects = can('project:read');
+    final canMovementTypes = can('movementType:manage');
+    final canUsers = hasAny(const ['user:read', 'user:manage']);
+    final canAudit = can('audit:read');
+
+    final operationItems = <_MenuEntry>[
+      if (canMovements)
+        const _MenuEntry(
+          icon: LucideIcons.fileText,
+          color: SilkColors.primary,
+          title: 'Reportes y observaciones',
+          subtitle: 'Todos los movimientos, notas de campo y fotos',
+          route: '/movements',
+        ),
+      if (canAlerts)
+        const _MenuEntry(
+          icon: LucideIcons.triangleAlert,
+          color: SilkColors.warning,
+          title: 'Alertas operativas',
+          subtitle: 'Sin devolver, uso y mantenimiento prolongado',
+          route: '/alerts',
+        ),
+      if (canOperations)
+        const _MenuEntry(
+          icon: LucideIcons.layers,
+          color: Color(0xFF7C3AED),
+          title: 'Operaciones ILK',
+          subtitle: 'Alquileres, compras con firma, materiales y actas',
+          route: '/operaciones',
+        ),
+      if (canTracking)
+        const _MenuEntry(
+          icon: LucideIcons.navigation,
+          color: SilkColors.success,
+          title: 'Despachos y GPS',
+          subtitle: 'Mapa en vivo y rutas activas',
+          route: '/tracking',
+        ),
+    ];
 
     final catalogItems = <_MenuEntry>[
       if (canCreateAsset)
@@ -106,6 +149,11 @@ class MorePage extends ConsumerWidget {
         ),
     ];
 
+    final roleLabel = user?.role.label ?? 'Sin asignar';
+    final permissionPillLabel = isAdmin
+        ? '$roleLabel · Acceso total'
+        : '$roleLabel · ${perms.length} ${perms.length == 1 ? 'permiso activo' : 'permisos activos'}';
+
     return Scaffold(
       appBar: AppBar(title: const Text('Panel y cuenta')),
       body: ListView(
@@ -132,10 +180,31 @@ class MorePage extends ConsumerWidget {
                         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                       ),
                       Text(user?.email ?? '', style: const TextStyle(color: SilkColors.muted)),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Perfil: ${user?.role.label ?? 'Sin asignar'}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: SilkColors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(LucideIcons.shieldCheck, size: 14, color: SilkColors.primary),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                permissionPillLabel,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: SilkColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -143,42 +212,12 @@ class MorePage extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          const _SectionHeader('Operación y reportes'),
-          const SizedBox(height: 8),
-          _MenuGroup(
-            items: [
-              const _MenuEntry(
-                icon: LucideIcons.fileText,
-                color: SilkColors.primary,
-                title: 'Reportes y observaciones',
-                subtitle: 'Todos los movimientos, notas de campo y fotos',
-                route: '/movements',
-              ),
-              if (canAlerts)
-                const _MenuEntry(
-                  icon: LucideIcons.triangleAlert,
-                  color: SilkColors.warning,
-                  title: 'Alertas operativas',
-                  subtitle: 'Sin devolver, uso y mantenimiento prolongado',
-                  route: '/alerts',
-                ),
-              const _MenuEntry(
-                icon: LucideIcons.layers,
-                color: Color(0xFF7C3AED),
-                title: 'Operaciones ILK',
-                subtitle: 'Alquileres, compras con firma, materiales y actas',
-                route: '/operaciones',
-              ),
-              const _MenuEntry(
-                icon: LucideIcons.navigation,
-                color: SilkColors.success,
-                title: 'Despachos y GPS',
-                subtitle: 'Mapa en vivo y rutas activas',
-                route: '/tracking',
-              ),
-            ],
-          ),
+          if (operationItems.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const _SectionHeader('Operación y reportes'),
+            const SizedBox(height: 8),
+            _MenuGroup(items: operationItems),
+          ],
           if (catalogItems.isNotEmpty) ...[
             const SizedBox(height: 20),
             const _SectionHeader('Gestión y catálogos'),

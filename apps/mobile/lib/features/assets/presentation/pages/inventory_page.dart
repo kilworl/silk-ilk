@@ -24,10 +24,9 @@ class InventoryPage extends ConsumerWidget {
     final inventory = ref.watch(inventoryProvider);
     final filter = ref.watch(inventoryFilterProvider);
     final user = ref.watch(authControllerProvider).value?.user;
+    final perms = ref.watch(myPermissionsProvider).value ?? {...?user?.permissions};
     final canCreateAsset =
-        user != null &&
-        (user.role == Role.admin ||
-            (user.permissions.isNotEmpty ? user.can('asset:create') : user.role == Role.bodega));
+        user != null && (user.role == Role.admin || perms.contains('asset:create'));
     final hasActiveFilter = filter.status != null || (filter.search?.trim().isNotEmpty ?? false);
 
     return Scaffold(

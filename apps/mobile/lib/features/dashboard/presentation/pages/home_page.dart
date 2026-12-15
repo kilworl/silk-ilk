@@ -26,14 +26,97 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).value?.user;
+    final perms = ref.watch(myPermissionsProvider).value ?? {...?user?.permissions};
+    final isAdmin = user?.role == Role.admin;
     final online = ref.watch(onlineStatusProvider).value ?? true;
     final summary = ref.watch(dashboardProvider);
     final sync = ref.watch(syncControllerProvider);
 
+    bool can(String permission) => isAdmin || perms.contains(permission);
+    bool hasAny(Iterable<String> permissions) => isAdmin || permissions.any(perms.contains);
+
+    final canScan = hasAny(const ['asset:read', 'movement:create']);
+    final canTracking = hasAny(const ['dispatch:create', 'dispatch:monitor', 'dispatch:drive']);
+    final canOperations = hasAny(const ['rental:read', 'purchase:read', 'material:read', 'document:read']);
+    final canAssets = can('asset:read');
+    final canMovements = hasAny(const ['asset:read', 'movement:create']);
+    final canAlerts = can('alert:read');
+    final canProjects = can('project:read');
+
+    final quickActions = <Widget>[
+      if (canScan)
+        _QuickActionCard(
+          key: const Key('home-scan'),
+          icon: LucideIcons.scanLine,
+          color: SilkColors.primary,
+          title: 'Escanear QR',
+          subtitle: 'Entrada o salida rápida',
+          highlighted: true,
+          onTap: () => context.push('/scan'),
+        ),
+      if (canTracking)
+        _QuickActionCard(
+          key: const Key('home-tracking'),
+          icon: LucideIcons.navigation,
+          color: SilkColors.success,
+          title: 'Despachos y GPS',
+          subtitle: 'Comparte ruta en vivo',
+          onTap: () => context.push('/tracking'),
+        ),
+      if (canOperations)
+        _QuickActionCard(
+          key: const Key('home-operations'),
+          icon: LucideIcons.layers,
+          color: const Color(0xFF7C3AED),
+          title: 'Operaciones ILK',
+          subtitle: _operationsSubtitle(user?.role),
+          onTap: () => context.push('/operaciones'),
+        ),
+      if (canAssets)
+        _QuickActionCard(
+          key: const Key('home-assets'),
+          icon: LucideIcons.boxes,
+          color: SilkColors.orange,
+          title: 'Inventario',
+          subtitle: 'Ver equipos y estado',
+          onTap: () => context.go('/assets'),
+        ),
+      if (canMovements)
+        _QuickActionCard(
+          key: const Key('home-movements'),
+          icon: LucideIcons.fileText,
+          color: const Color(0xFF0284C7),
+          title: 'Reportes y obs.',
+          subtitle: 'Movimientos y notas',
+          onTap: () => context.push('/movements'),
+        ),
+      if (canAlerts)
+        _QuickActionCard(
+          key: const Key('home-alerts'),
+          icon: LucideIcons.triangleAlert,
+          color: SilkColors.warning,
+          title: 'Alertas',
+          subtitle: 'Sin devolver y demoras',
+          onTap: () => context.push('/alerts'),
+        )
+      else if (canProjects)
+        _QuickActionCard(
+          key: const Key('home-alerts'),
+          icon: LucideIcons.folderKanban,
+          color: SilkColors.primary,
+          title: 'Proyectos',
+          subtitle: 'Frentes de obra activos',
+          onTap: () => context.push('/projects'),
+        ),
+    ];
+
     return Scaffold(
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => ref.refresh(dashboardProvider.future),
+          onRefresh: () {
+            ref.invalidate(myPermissionsProvider);
+            return ref.refresh(dashboardProvider.future);
+          },
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
@@ -82,113 +165,33 @@ class HomePage extends ConsumerWidget {
                 const _OfflineBanner().animate().fadeIn(duration: 240.ms).slideY(begin: -0.08, end: 0),
                 const SizedBox(height: 14),
               ],
-              const Text(
-                '¿Qué necesitas hacer hoy?',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: SilkColors.ink),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Toca una opción para empezar rápido.',
-                style: TextStyle(fontSize: 13, color: SilkColors.muted),
-              ),
-              const SizedBox(height: 12),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _QuickActionCard(
-                        key: const Key('home-scan'),
-                        icon: LucideIcons.scanLine,
-                        color: SilkColors.primary,
-                        title: 'Escanear QR',
-                        subtitle: 'Entrada o salida rápida',
-                        highlighted: true,
-                        onTap: () => context.push('/scan'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _QuickActionCard(
-                        key: const Key('home-tracking'),
-                        icon: LucideIcons.navigation,
-                        color: SilkColors.success,
-                        title: 'Despachos y GPS',
-                        subtitle: 'Comparte ruta en vivo',
-                        onTap: () => context.push('/tracking'),
-                      ),
-                    ),
-                  ],
+              if (quickActions.isNotEmpty) ...[
+                const Text(
+                  '¿Qué necesitas hacer hoy?',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: SilkColors.ink),
                 ),
-              ).animate().fadeIn(delay: 60.ms, duration: 260.ms).slideY(begin: 0.04, end: 0),
-              const SizedBox(height: 12),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _QuickActionCard(
-                        key: const Key('home-operations'),
-                        icon: LucideIcons.layers,
-                        color: const Color(0xFF7C3AED),
-                        title: 'Operaciones ILK',
-                        subtitle: _operationsSubtitle(user?.role),
-                        onTap: () => context.push('/operaciones'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _QuickActionCard(
-                        key: const Key('home-assets'),
-                        icon: LucideIcons.boxes,
-                        color: SilkColors.orange,
-                        title: 'Inventario',
-                        subtitle: 'Ver equipos y estado',
-                        onTap: () => context.go('/assets'),
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 4),
+                const Text(
+                  'Toca una opción para empezar rápido.',
+                  style: TextStyle(fontSize: 13, color: SilkColors.muted),
                 ),
-              ).animate().fadeIn(delay: 100.ms, duration: 260.ms).slideY(begin: 0.04, end: 0),
-              const SizedBox(height: 12),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _QuickActionCard(
-                        key: const Key('home-movements'),
-                        icon: LucideIcons.fileText,
-                        color: const Color(0xFF0284C7),
-                        title: 'Reportes y obs.',
-                        subtitle: 'Movimientos y notas',
-                        onTap: () => context.push('/movements'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _QuickActionCard(
-                        key: const Key('home-alerts'),
-                        icon: (user?.role == Role.admin || user?.role == Role.bodega)
-                            ? LucideIcons.triangleAlert
-                            : LucideIcons.folderKanban,
-                        color: (user?.role == Role.admin || user?.role == Role.bodega)
-                            ? SilkColors.warning
-                            : SilkColors.primary,
-                        title: (user?.role == Role.admin || user?.role == Role.bodega)
-                            ? 'Alertas'
-                            : 'Proyectos',
-                        subtitle: (user?.role == Role.admin || user?.role == Role.bodega)
-                            ? 'Sin devolver y demoras'
-                            : 'Frentes de obra activos',
-                        onTap: () => context.push(
-                          (user?.role == Role.admin || user?.role == Role.bodega) ? '/alerts' : '/projects',
+                const SizedBox(height: 12),
+                for (var i = 0; i < quickActions.length; i += 2) ...[
+                  if (i > 0) const SizedBox(height: 12),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: quickActions[i]),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: i + 1 < quickActions.length ? quickActions[i + 1] : const SizedBox.shrink(),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-              ).animate().fadeIn(delay: 120.ms, duration: 260.ms).slideY(begin: 0.04, end: 0),
+                  ).animate().fadeIn(delay: (60 + (i ~/ 2) * 30).ms, duration: 260.ms).slideY(begin: 0.04, end: 0),
+                ],
+              ],
               const SizedBox(height: 16),
               TextField(
                 key: const Key('home-search'),

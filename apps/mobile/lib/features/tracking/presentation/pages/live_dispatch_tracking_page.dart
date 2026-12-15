@@ -1685,8 +1685,282 @@ class _SavedRouteCard extends StatelessWidget {
             const SizedBox(height: 10),
             _RouteMap(dispatch: dispatch, height: 170),
           ],
+          if (_hasDeliveryProof(dispatch)) ...[
+            const SizedBox(height: 12),
+            _DeliveryProofSection(dispatch: dispatch),
+          ],
         ],
       ),
+    );
+  }
+}
+
+bool _hasDeliveryProof(LiveDispatch dispatch) =>
+    (dispatch.lastNote?.trim().isNotEmpty ?? false) ||
+    (dispatch.signatureDataUrl?.trim().isNotEmpty ?? false) ||
+    (dispatch.deliveryMediaUrl?.trim().isNotEmpty ?? false);
+
+Uint8List? _tryDecodeDataUrl(String source) {
+  final trimmed = source.trim();
+  if (!trimmed.startsWith('data:image/')) return null;
+  final commaIndex = trimmed.indexOf(',');
+  if (commaIndex == -1 || commaIndex >= trimmed.length - 1) return null;
+  try {
+    return base64Decode(trimmed.substring(commaIndex + 1));
+  } catch (_) {
+    return null;
+  }
+}
+
+class _DeliveryProofSection extends StatelessWidget {
+  const _DeliveryProofSection({required this.dispatch});
+
+  final LiveDispatch dispatch;
+
+  void _openPreview(BuildContext context, {required String title, required String source, bool isSignature = false}) {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog.fullscreen(
+          backgroundColor: Colors.black.withValues(alpha: 0.92),
+          child: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Cerrar vista previa',
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        icon: const Icon(LucideIcons.x, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 4.0,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: isSignature
+                            ? Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: _ProofImage(source: source, fit: BoxFit.contain),
+                              )
+                            : ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: _ProofImage(source: source, fit: BoxFit.contain),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final note = dispatch.lastNote?.trim();
+    final signature = dispatch.signatureDataUrl?.trim();
+    final photo = dispatch.deliveryMediaUrl?.trim();
+    final hasSignature = signature != null && signature.isNotEmpty;
+    final hasPhoto = photo != null && photo.isNotEmpty;
+
+    return Container(
+      key: Key('delivery-proof-${dispatch.id}'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: SilkColors.background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: SilkColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(LucideIcons.fileCheck, size: 15, color: SilkColors.success),
+              SizedBox(width: 6),
+              Text(
+                'Comprobante de entrega',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: SilkColors.ink),
+              ),
+            ],
+          ),
+          if (note != null && note.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(LucideIcons.userCheck, size: 13, color: SilkColors.muted),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    note,
+                    style: const TextStyle(fontSize: 12.5, color: SilkColors.ink, height: 1.3),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (hasSignature || hasPhoto) ...[
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (hasSignature)
+                  Expanded(
+                    child: _ProofThumbCard(
+                      label: 'Firma electrónica',
+                      source: signature,
+                      isSignature: true,
+                      onTap: () => _openPreview(
+                        context,
+                        title: 'Firma electrónica',
+                        source: signature,
+                        isSignature: true,
+                      ),
+                    ),
+                  ),
+                if (hasSignature && hasPhoto) const SizedBox(width: 10),
+                if (hasPhoto)
+                  Expanded(
+                    child: _ProofThumbCard(
+                      label: 'Evidencia fotográfica',
+                      source: photo,
+                      onTap: () => _openPreview(
+                        context,
+                        title: 'Evidencia fotográfica',
+                        source: photo,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ProofThumbCard extends StatelessWidget {
+  const _ProofThumbCard({
+    required this.label,
+    required this.source,
+    required this.onTap,
+    this.isSignature = false,
+  });
+
+  final String label;
+  final String source;
+  final VoidCallback onTap;
+  final bool isSignature;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: SilkColors.muted),
+          ),
+          const SizedBox(height: 5),
+          Container(
+            height: 92,
+            decoration: BoxDecoration(
+              color: isSignature ? Colors.white : SilkColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: SilkColors.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Padding(
+                  padding: isSignature ? const EdgeInsets.all(6) : EdgeInsets.zero,
+                  child: _ProofImage(source: source, fit: isSignature ? BoxFit.contain : BoxFit.cover),
+                ),
+                Positioned(
+                  right: 6,
+                  bottom: 6,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Icon(LucideIcons.zoomIn, size: 12, color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProofImage extends StatelessWidget {
+  const _ProofImage({required this.source, required this.fit});
+
+  final String source;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    final decoded = _tryDecodeDataUrl(source);
+    if (decoded != null) {
+      return Image.memory(
+        decoded,
+        fit: fit,
+        errorBuilder: (_, _, _) => const _ProofImageFallback(),
+      );
+    }
+    return Image.network(
+      source,
+      fit: fit,
+      errorBuilder: (_, _, _) => const _ProofImageFallback(),
+    );
+  }
+}
+
+class _ProofImageFallback extends StatelessWidget {
+  const _ProofImageFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(
+      child: Icon(LucideIcons.imageOff, size: 22, color: SilkColors.muted),
     );
   }
 }

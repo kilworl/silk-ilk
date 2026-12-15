@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/error/failure.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -185,6 +187,20 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
         : _notes.text;
 
     try {
+      final photoPaths = List<String>.from(_photos);
+      if (_signatureController.hasSignature) {
+        final dataUrl = await _signatureController.toPngDataUrl();
+        if (dataUrl != null && dataUrl.isNotEmpty) {
+          final commaIndex = dataUrl.indexOf(',');
+          final base64Part = commaIndex >= 0 ? dataUrl.substring(commaIndex + 1) : dataUrl;
+          final bytes = base64Decode(base64Part);
+          final tempDir = await getTemporaryDirectory();
+          final file = File('${tempDir.path}/silk_firma_${DateTime.now().millisecondsSinceEpoch}.png');
+          await file.writeAsBytes(bytes, flush: true);
+          photoPaths.add(file.path);
+        }
+      }
+
       final outcome = await ref
           .read(registerMovementProvider)
           .call(
@@ -195,7 +211,7 @@ class _MovementFormState extends ConsumerState<_MovementForm> {
               responsibleId: _responsibleId,
               location: _location.text,
               notes: notesWithSignature,
-              photoPaths: _photos,
+              photoPaths: photoPaths,
             ),
           );
       ref

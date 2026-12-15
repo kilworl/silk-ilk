@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  FileCheck2,
   Loader2,
   MapPin,
   MessageCircle,
@@ -16,6 +17,7 @@ import {
   Truck,
   WifiOff,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -39,6 +41,41 @@ import {
 const POLL_INTERVAL_MS = 5_000;
 const PURPOSE_LIST: DispatchPurpose[] = ['traslado', 'mantenimiento', 'compra', 'entrega'];
 
+interface DeliveryProofData {
+  signatureDataUrl: string | null;
+  deliveryMediaUrl: string | null;
+  lastNote: string | null;
+}
+
+function readProofText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
+}
+
+function extractProofById(payload: unknown): Record<string, DeliveryProofData> {
+  const rawList = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === 'object'
+      ? ((payload as Record<string, unknown>).dispatches ??
+        (payload as Record<string, unknown>).items ??
+        (payload as Record<string, unknown>).data)
+      : null;
+
+  if (!Array.isArray(rawList)) return {};
+  const map: Record<string, DeliveryProofData> = {};
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    const key = readProofText(rec.id) ?? readProofText(rec.trackingToken) ?? readProofText(rec.token);
+    if (!key) continue;
+    map[key] = {
+      signatureDataUrl: readProofText(rec.signatureDataUrl ?? rec.signature_data_url),
+      deliveryMediaUrl: readProofText(rec.deliveryMediaUrl ?? rec.delivery_media_url),
+      lastNote: readProofText(rec.lastNote ?? rec.last_note),
+    };
+  }
+  return map;
+}
+
 export function LogisticsTrackingPanel({ canCreate = true }: { canCreate?: boolean } = {}) {
   const [liveDispatches, setLiveDispatches] = useState<LiveTrackingDispatch[]>([]);
   const [apiState, setApiState] = useState<'loading' | 'live' | 'offline'>('loading');
@@ -48,6 +85,12 @@ export function LogisticsTrackingPanel({ canCreate = true }: { canCreate?: boole
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [tab, setTab] = useState<'activos' | 'guardadas'>('activos');
   const [fitRouteSignal, setFitRouteSignal] = useState(0);
+  const [proofById, setProofById] = useState<Record<string, DeliveryProofData>>({});
+  const [previewMedia, setPreviewMedia] = useState<{
+    url: string;
+    title: string;
+    isSignature?: boolean;
+  } | null>(null);
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Collapsible modal/drawer for creating a new GPS dispatch
@@ -79,6 +122,7 @@ export function LogisticsTrackingPanel({ canCreate = true }: { canCreate?: boole
 
       const list = normalizeDispatchList(payload);
       setLiveDispatches(list);
+      setProofById(extractProofById(payload));
       setApiState('live');
       setLastSyncAt(
         new Date().toLocaleTimeString('es-CO', {
@@ -620,6 +664,14 @@ export function LogisticsTrackingPanel({ canCreate = true }: { canCreate?: boole
                     d.distanceKm ??
                     (d.breadcrumbs.length > 1 ? pathDistanceKm(d.breadcrumbs) : null);
                   const photo = d.checkinMediaUrl ?? d.deliveryMediaUrl;
+                  const proof = proofById[d.id] ?? proofById[d.trackingToken];
+                  const dispatchExtra = d as LiveTrackingDispatch & Partial<DeliveryProofData>;
+                  const signatureUrl = proof?.signatureDataUrl ?? dispatchExtra.signatureDataUrl ?? null;
+                  const deliveryPhotoUrl =
+                    proof?.deliveryMediaUrl ?? d.deliveryMediaUrl ?? null;
+                  const deliveryNote =
+                    proof?.lastNote ?? dispatchExtra.lastNote ?? (d.receiverName ? `Recibe: ${d.receiverName}` : null);
+                  const hasProof = Boolean(signatureUrl || deliveryPhotoUrl || deliveryNote);
                   const isSelected = activeDispatch?.id === d.id;
                   return (
                     <div
@@ -668,6 +720,82 @@ export function LogisticsTrackingPanel({ canCreate = true }: { canCreate?: boole
                           </p>
                         </div>
                       </div>
+                      {hasProof && (
+                        <div className="mt-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-2.5">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+                            <FileCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            <span>Comprobante de entrega</span>
+                          </div>
+                          {deliveryNote && (
+                            <p className="mt-1 text-[11.5px] leading-snug text-slate-700">
+                              {deliveryNote}
+                            </p>
+                          )}
+                          {(signatureUrl || deliveryPhotoUrl) && (
+                            <div
+                              className={`mt-2 grid gap-2 ${
+                                signatureUrl && deliveryPhotoUrl ? 'grid-cols-2' : 'grid-cols-1'
+                              }`}
+                            >
+                              {signatureUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreviewMedia({
+                                      url: signatureUrl,
+                                      title: `Firma electrónica · ${d.code}`,
+                                      isSignature: true,
+                                    })
+                                  }
+                                  className="group flex flex-col gap-1 text-left"
+                                >
+                                  <span className="text-[10.5px] font-semibold text-slate-600">
+                                    Firma electrónica
+                                  </span>
+                                  <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-1.5 transition group-hover:border-blue-400">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={signatureUrl}
+                                      alt={`Firma electrónica ${d.code}`}
+                                      className="h-20 w-full object-contain"
+                                    />
+                                    <span className="pointer-events-none absolute bottom-1 right-1 rounded-full bg-slate-900/65 p-1 text-white opacity-80 transition group-hover:opacity-100">
+                                      <ZoomIn className="h-3 w-3" aria-hidden />
+                                    </span>
+                                  </div>
+                                </button>
+                              )}
+                              {deliveryPhotoUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreviewMedia({
+                                      url: deliveryPhotoUrl,
+                                      title: `Evidencia fotográfica · ${d.code}`,
+                                    })
+                                  }
+                                  className="group flex flex-col gap-1 text-left"
+                                >
+                                  <span className="text-[10.5px] font-semibold text-slate-600">
+                                    Evidencia fotográfica
+                                  </span>
+                                  <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-100 transition group-hover:border-blue-400">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={deliveryPhotoUrl}
+                                      alt={`Evidencia fotográfica ${d.code}`}
+                                      className="h-20 w-full object-cover"
+                                    />
+                                    <span className="pointer-events-none absolute bottom-1 right-1 rounded-full bg-slate-900/65 p-1 text-white opacity-80 transition group-hover:opacity-100">
+                                      <ZoomIn className="h-3 w-3" aria-hidden />
+                                    </span>
+                                  </div>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleViewRoute(d.id)}
@@ -863,6 +991,45 @@ export function LogisticsTrackingPanel({ canCreate = true }: { canCreate?: boole
           )}
         </div>
       </div>
+
+      {previewMedia && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewMedia.title}
+          onClick={() => setPreviewMedia(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <h3 className="text-sm font-bold text-slate-900">{previewMedia.title}</h3>
+              <button
+                type="button"
+                onClick={() => setPreviewMedia(null)}
+                aria-label="Cerrar vista previa"
+                className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+              >
+                <X className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+            <div
+              className={`flex flex-1 items-center justify-center overflow-auto p-4 ${
+                previewMedia.isSignature ? 'bg-white' : 'bg-slate-900'
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewMedia.url}
+                alt={previewMedia.title}
+                className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -307,7 +307,9 @@ class _MovementFeedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = SilkTokens.forCode(item.typeCode);
-    final photoUrl = item.primaryPhotoUrl;
+    final validPhotos = item.photos
+        .where((photo) => (photo.displayUrl ?? photo.url)?.trim().isNotEmpty ?? false)
+        .toList();
 
     return SilkCard(
       onTap: onTap,
@@ -358,33 +360,22 @@ class _MovementFeedCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.assetName,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: SilkColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Código: ${item.assetCode}',
-                      style: const TextStyle(fontSize: 12.5, color: SilkColors.muted),
-                    ),
-                  ],
+              Text(
+                item.assetName,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: SilkColors.ink,
                 ),
               ),
-              if (photoUrl != null) ...[
-                const SizedBox(width: 12),
-                _EvidenceThumbnail(url: photoUrl, count: item.photos.length),
-              ],
+              const SizedBox(height: 2),
+              Text(
+                'Código: ${item.assetCode}',
+                style: const TextStyle(fontSize: 12.5, color: SilkColors.muted),
+              ),
             ],
           ),
           if (item.hasNotes) ...[
@@ -429,6 +420,18 @@ class _MovementFeedCard extends StatelessWidget {
               ),
             ),
           ],
+          if (validPhotos.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _EvidenceGalleryStrip(
+              photos: validPhotos,
+              onOpen: (index) => _showEvidenceDialog(
+                context,
+                photos: validPhotos,
+                initialIndex: index,
+                title: '${item.assetName} · $typeLabel',
+              ),
+            ),
+          ],
           if (responsibleLabel != null || projectLabel != null || item.location != null) ...[
             const SizedBox(height: 10),
             const Divider(height: 1, color: SilkColors.border),
@@ -452,51 +455,257 @@ class _MovementFeedCard extends StatelessWidget {
   }
 }
 
-class _EvidenceThumbnail extends StatelessWidget {
-  const _EvidenceThumbnail({required this.url, required this.count});
+class _EvidenceGalleryStrip extends StatelessWidget {
+  const _EvidenceGalleryStrip({
+    required this.photos,
+    required this.onOpen,
+  });
 
-  final String url;
-  final int count;
+  final List<MovementPhotoItem> photos;
+  final ValueChanged<int> onOpen;
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: SizedBox(
-            width: 56,
-            height: 56,
-            child: Image.network(
-              url,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const ColoredBox(
-                color: SilkColors.background,
-                child: Icon(LucideIcons.imageOff, size: 20, color: SilkColors.muted),
+        Row(
+          children: [
+            const Icon(LucideIcons.image, size: 13.5, color: SilkColors.muted),
+            const SizedBox(width: 5),
+            Text(
+              photos.length == 1 ? 'Firma / Evidencia' : 'Firma / Evidencia (${photos.length})',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: SilkColors.muted,
               ),
             ),
+            const Spacer(),
+            const Text(
+              'Toca para ampliar',
+              style: TextStyle(fontSize: 11, color: SilkColors.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 84,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: photos.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final photo = photos[index];
+              final thumbUrl = photo.displayUrl ?? photo.url!;
+              return Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => onOpen(index),
+                  child: Container(
+                    width: 116,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: SilkColors.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.network(
+                          thumbUrl,
+                          fit: BoxFit.contain,
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+                            return const Center(
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            );
+                          },
+                          errorBuilder: (_, _, _) => const ColoredBox(
+                            color: SilkColors.background,
+                            child: Icon(LucideIcons.imageOff, size: 20, color: SilkColors.muted),
+                          ),
+                        ),
+                        Positioned(
+                          right: 5,
+                          bottom: 5,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: SilkColors.ink.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(LucideIcons.maximize2, size: 11, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
-        if (count > 1)
-          Positioned(
-            right: -4,
-            bottom: -4,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-              decoration: BoxDecoration(
-                color: SilkColors.ink,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '+${count - 1}',
-                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
       ],
     );
   }
+}
+
+Future<void> _showEvidenceDialog(
+  BuildContext context, {
+  required List<MovementPhotoItem> photos,
+  required int initialIndex,
+  required String title,
+}) async {
+  var currentIndex = initialIndex.clamp(0, photos.length - 1);
+  await showDialog<void>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.9),
+    builder: (dialogContext) {
+      return StatefulBuilder(
+        builder: (context, setDialogState) {
+          final current = photos[currentIndex];
+          final fullUrl = current.url ?? current.displayUrl!;
+          return Dialog(
+            insetPadding: const EdgeInsets.all(12),
+            backgroundColor: Colors.transparent,
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              photos.length > 1
+                                  ? 'Firma / Evidencia · ${currentIndex + 1} de ${photos.length} · Pellizca para zoom'
+                                  : 'Firma / Evidencia · Pellizca para zoom',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.78),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Cerrar',
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: 0.16),
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(LucideIcons.x, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        color: Colors.white,
+                        child: InteractiveViewer(
+                          key: ValueKey<String>(fullUrl),
+                          minScale: 0.8,
+                          maxScale: 5,
+                          child: Center(
+                            child: Image.network(
+                              fullUrl,
+                              fit: BoxFit.contain,
+                              loadingBuilder: (context, child, progress) {
+                                if (progress == null) return child;
+                                return const Center(child: CircularProgressIndicator());
+                              },
+                              errorBuilder: (_, _, _) => const Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(LucideIcons.imageOff, size: 36, color: SilkColors.muted),
+                                    SizedBox(height: 8),
+                                    Text(
+                                      'No pudimos cargar la imagen',
+                                      style: TextStyle(color: SilkColors.muted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (photos.length > 1) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 60,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: photos.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, idx) {
+                          final item = photos[idx];
+                          final thumbUrl = item.displayUrl ?? item.url!;
+                          final selected = idx == currentIndex;
+                          return GestureDetector(
+                            onTap: () => setDialogState(() => currentIndex = idx),
+                            child: Container(
+                              width: 78,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: selected ? SilkColors.primary : Colors.white.withValues(alpha: 0.35),
+                                  width: selected ? 2.5 : 1,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Image.network(
+                                thumbUrl,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) => const Icon(
+                                  LucideIcons.imageOff,
+                                  size: 16,
+                                  color: SilkColors.muted,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
 }
 
 class _MetaLabel extends StatelessWidget {

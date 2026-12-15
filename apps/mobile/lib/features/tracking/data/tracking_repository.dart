@@ -35,6 +35,9 @@ class LiveDispatch {
     this.pickupLng,
     this.checkedInAt,
     this.checkinMediaUrl,
+    this.signatureDataUrl,
+    this.deliveryMediaUrl,
+    this.lastNote,
     this.distanceKm,
     this.durationMinutes,
     this.deliveredAt,
@@ -69,6 +72,9 @@ class LiveDispatch {
       pickupLng: _asDouble(json['pickupLng'] ?? json['pickup_lng']),
       checkedInAt: _asDateTime(json['checkedInAt'] ?? json['checked_in_at']),
       checkinMediaUrl: _nullableString(json['checkinMediaUrl'] ?? json['checkin_media_url']),
+      signatureDataUrl: _nullableString(json['signatureDataUrl'] ?? json['signature_data_url']),
+      deliveryMediaUrl: _nullableString(json['deliveryMediaUrl'] ?? json['delivery_media_url']),
+      lastNote: _nullableString(json['lastNote'] ?? json['last_note']),
       distanceKm: _asDouble(json['distanceKm'] ?? json['distance_km']),
       durationMinutes: _asInt(json['durationMinutes'] ?? json['duration_minutes']),
       deliveredAt: _asDateTime(json['deliveredAt'] ?? json['delivered_at'] ?? json['completedAt']),
@@ -97,6 +103,9 @@ class LiveDispatch {
   final double? pickupLng;
   final DateTime? checkedInAt;
   final String? checkinMediaUrl;
+  final String? signatureDataUrl;
+  final String? deliveryMediaUrl;
+  final String? lastNote;
   final double? distanceKm;
   final int? durationMinutes;
   final DateTime? deliveredAt;
@@ -129,6 +138,9 @@ class LiveDispatch {
     String? cargoType,
     String? pickupLocation,
     String? checkinMediaUrl,
+    String? signatureDataUrl,
+    String? deliveryMediaUrl,
+    String? lastNote,
   }) {
     return LiveDispatch(
       id: id,
@@ -152,6 +164,9 @@ class LiveDispatch {
       pickupLng: pickupLng,
       checkedInAt: checkedInAt ?? this.checkedInAt,
       checkinMediaUrl: checkinMediaUrl ?? this.checkinMediaUrl,
+      signatureDataUrl: signatureDataUrl ?? this.signatureDataUrl,
+      deliveryMediaUrl: deliveryMediaUrl ?? this.deliveryMediaUrl,
+      lastNote: lastNote ?? this.lastNote,
       distanceKm: distanceKm,
       durationMinutes: durationMinutes,
       deliveredAt: deliveredAt,
