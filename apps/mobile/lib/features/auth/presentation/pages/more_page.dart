@@ -1,11 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/silk_card.dart';
+import '../../domain/entities/user.dart';
 import '../controllers/auth_controller.dart';
 
-/// "Más": cuenta, rol y cierre de sesión.
+/// "Más": centro de módulos y administración (paridad con la web) + cuenta.
 class MorePage extends ConsumerWidget {
   const MorePage({super.key});
 
@@ -37,13 +40,76 @@ class MorePage extends ConsumerWidget {
     }
   }
 
+  bool _canAccess(User? user, String permission, {bool fallback = false}) {
+    if (user == null) return false;
+    if (user.role == Role.admin) return true;
+    if (user.permissions.isNotEmpty) return user.can(permission);
+    return fallback;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).value?.user;
+    final role = user?.role;
+    final isAdminOrBodega = role == Role.admin || role == Role.bodega;
+
+    final canAlerts = _canAccess(user, 'alert:read', fallback: isAdminOrBodega);
+    final canCreateAsset = _canAccess(user, 'asset:create', fallback: isAdminOrBodega);
+    final canProjects = _canAccess(user, 'project:read', fallback: true);
+    final canMovementTypes = _canAccess(user, 'movement_type:manage', fallback: isAdminOrBodega);
+    final canUsers = _canAccess(user, 'user:manage', fallback: role == Role.admin);
+    final canAudit = _canAccess(user, 'audit:read', fallback: role == Role.admin);
+
+    final catalogItems = <_MenuEntry>[
+      if (canCreateAsset)
+        const _MenuEntry(
+          icon: LucideIcons.plusCircle,
+          color: SilkColors.primary,
+          title: 'Nuevo activo + QR',
+          subtitle: 'Registrar herramienta, equipo o andamio y generar QR',
+          route: '/assets/new',
+        ),
+      if (canProjects)
+        const _MenuEntry(
+          icon: LucideIcons.folderKanban,
+          color: Color(0xFF0284C7),
+          title: 'Proyectos y obras',
+          subtitle: 'Ver y administrar frentes de obra activos',
+          route: '/projects',
+        ),
+      if (canMovementTypes)
+        const _MenuEntry(
+          icon: LucideIcons.slidersHorizontal,
+          color: Color(0xFF7C3AED),
+          title: 'Tipos de movimiento',
+          subtitle: 'Configurar entradas, salidas y reglas de campo',
+          route: '/movement-types',
+        ),
+    ];
+
+    final securityItems = <_MenuEntry>[
+      if (canUsers)
+        const _MenuEntry(
+          icon: LucideIcons.users,
+          color: SilkColors.primary,
+          title: 'Usuarios y permisos',
+          subtitle: 'Crear cuentas y asignar permisos por usuario',
+          route: '/users',
+        ),
+      if (canAudit)
+        const _MenuEntry(
+          icon: LucideIcons.shieldCheck,
+          color: Color(0xFF475569),
+          title: 'Auditoría',
+          subtitle: 'Bitácora de cambios, movimientos y seguridad',
+          route: '/audit',
+        ),
+    ];
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Mi cuenta')),
+      appBar: AppBar(title: const Text('Panel y cuenta')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         children: [
           SilkCard(
             child: Row(
@@ -77,7 +143,57 @@ class MorePage extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
+          const _SectionHeader('Operación y reportes'),
+          const SizedBox(height: 8),
+          _MenuGroup(
+            items: [
+              const _MenuEntry(
+                icon: LucideIcons.fileText,
+                color: SilkColors.primary,
+                title: 'Reportes y observaciones',
+                subtitle: 'Todos los movimientos, notas de campo y fotos',
+                route: '/movements',
+              ),
+              if (canAlerts)
+                const _MenuEntry(
+                  icon: LucideIcons.triangleAlert,
+                  color: SilkColors.warning,
+                  title: 'Alertas operativas',
+                  subtitle: 'Sin devolver, uso y mantenimiento prolongado',
+                  route: '/alerts',
+                ),
+              const _MenuEntry(
+                icon: LucideIcons.layers,
+                color: Color(0xFF7C3AED),
+                title: 'Operaciones ILK',
+                subtitle: 'Alquileres, compras con firma, materiales y actas',
+                route: '/operaciones',
+              ),
+              const _MenuEntry(
+                icon: LucideIcons.navigation,
+                color: SilkColors.success,
+                title: 'Despachos y GPS',
+                subtitle: 'Mapa en vivo y rutas activas',
+                route: '/tracking',
+              ),
+            ],
+          ),
+          if (catalogItems.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const _SectionHeader('Gestión y catálogos'),
+            const SizedBox(height: 8),
+            _MenuGroup(items: catalogItems),
+          ],
+          if (securityItems.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const _SectionHeader('Administración'),
+            const SizedBox(height: 8),
+            _MenuGroup(items: securityItems),
+          ],
+          const SizedBox(height: 20),
+          const _SectionHeader('Sesión'),
+          const SizedBox(height: 8),
           SilkCard(
             padding: EdgeInsets.zero,
             child: Column(
@@ -106,4 +222,73 @@ class MorePage extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4),
+    child: Text(
+      title.toUpperCase(),
+      style: const TextStyle(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.7,
+        color: SilkColors.muted,
+      ),
+    ),
+  );
+}
+
+class _MenuEntry {
+  const _MenuEntry({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.route,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final String route;
+}
+
+class _MenuGroup extends StatelessWidget {
+  const _MenuGroup({required this.items});
+
+  final List<_MenuEntry> items;
+
+  @override
+  Widget build(BuildContext context) => SilkCard(
+    padding: EdgeInsets.zero,
+    child: Column(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            leading: Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: items[i].color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(items[i].icon, color: items[i].color, size: 20),
+            ),
+            title: Text(items[i].title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            subtitle: Text(items[i].subtitle, style: const TextStyle(fontSize: 12.5, color: SilkColors.muted)),
+            trailing: const Icon(LucideIcons.chevronRight, size: 18, color: SilkColors.muted),
+            onTap: () => context.push(items[i].route),
+          ),
+        ],
+      ],
+    ),
+  );
 }

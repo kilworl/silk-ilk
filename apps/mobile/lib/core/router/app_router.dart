@@ -2,6 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/admin/presentation/pages/alerts_page.dart';
+import '../../features/admin/presentation/pages/audit_page.dart';
+import '../../features/admin/presentation/pages/create_asset_page.dart';
+import '../../features/admin/presentation/pages/movement_types_page.dart';
+import '../../features/admin/presentation/pages/movements_feed_page.dart';
+import '../../features/admin/presentation/pages/projects_page.dart';
+import '../../features/admin/presentation/pages/users_page.dart';
 import '../../features/assets/presentation/pages/asset_detail_page.dart';
 import '../../features/assets/presentation/pages/inventory_page.dart';
 import '../../features/assets/presentation/pages/scanner_page.dart';
@@ -49,6 +56,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/scan', builder: (_, _) => const ScannerPage()),
       GoRoute(path: '/tracking', builder: (_, _) => const LiveDispatchTrackingPage()),
       GoRoute(path: '/operaciones', builder: (_, _) => const OperationsHubPage()),
+      GoRoute(path: '/movements', builder: (_, _) => const MovementsFeedPage()),
+      GoRoute(path: '/alerts', builder: (_, _) => const AlertsPage()),
+      GoRoute(path: '/projects', builder: (_, _) => const ProjectsPage()),
+      GoRoute(path: '/movement-types', builder: (_, _) => const MovementTypesPage()),
+      GoRoute(path: '/users', builder: (_, _) => const UsersPage()),
+      GoRoute(path: '/audit', builder: (_, _) => const AuditPage()),
+      GoRoute(path: '/assets/new', builder: (_, _) => const CreateAssetPage()),
       GoRoute(
         path: '/assets/:id',
         builder: (_, state) => AssetDetailPage(assetId: state.pathParameters['id']!),

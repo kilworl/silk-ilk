@@ -9,6 +9,8 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/scaffold_icon.dart';
 import '../../../../core/widgets/silk_card.dart';
+import '../../../auth/domain/entities/user.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../movements/presentation/widgets/sync_banner.dart';
 import '../../domain/entities/asset.dart';
 import '../controllers/asset_providers.dart';
@@ -21,12 +23,24 @@ class InventoryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final inventory = ref.watch(inventoryProvider);
     final filter = ref.watch(inventoryFilterProvider);
+    final user = ref.watch(authControllerProvider).value?.user;
+    final canCreateAsset =
+        user != null &&
+        (user.role == Role.admin ||
+            (user.permissions.isNotEmpty ? user.can('asset:create') : user.role == Role.bodega));
     final hasActiveFilter = filter.status != null || (filter.search?.trim().isNotEmpty ?? false);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Inventario'),
         actions: [
+          if (canCreateAsset)
+            IconButton(
+              tooltip: 'Nuevo activo',
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              icon: const Icon(LucideIcons.plus, size: 22),
+              onPressed: () => context.push('/assets/new'),
+            ),
           IconButton(
             tooltip: 'Filtrar por estado',
             constraints: const BoxConstraints(minWidth: 44, minHeight: 44),

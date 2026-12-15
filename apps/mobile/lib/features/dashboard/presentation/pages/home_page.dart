@@ -150,6 +150,45 @@ class HomePage extends ConsumerWidget {
                   ],
                 ),
               ).animate().fadeIn(delay: 100.ms, duration: 260.ms).slideY(begin: 0.04, end: 0),
+              const SizedBox(height: 12),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _QuickActionCard(
+                        key: const Key('home-movements'),
+                        icon: LucideIcons.fileText,
+                        color: const Color(0xFF0284C7),
+                        title: 'Reportes y obs.',
+                        subtitle: 'Movimientos y notas',
+                        onTap: () => context.push('/movements'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _QuickActionCard(
+                        key: const Key('home-alerts'),
+                        icon: (user?.role == Role.admin || user?.role == Role.bodega)
+                            ? LucideIcons.triangleAlert
+                            : LucideIcons.folderKanban,
+                        color: (user?.role == Role.admin || user?.role == Role.bodega)
+                            ? SilkColors.warning
+                            : SilkColors.primary,
+                        title: (user?.role == Role.admin || user?.role == Role.bodega)
+                            ? 'Alertas'
+                            : 'Proyectos',
+                        subtitle: (user?.role == Role.admin || user?.role == Role.bodega)
+                            ? 'Sin devolver y demoras'
+                            : 'Frentes de obra activos',
+                        onTap: () => context.push(
+                          (user?.role == Role.admin || user?.role == Role.bodega) ? '/alerts' : '/projects',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ).animate().fadeIn(delay: 120.ms, duration: 260.ms).slideY(begin: 0.04, end: 0),
               const SizedBox(height: 16),
               TextField(
                 key: const Key('home-search'),
