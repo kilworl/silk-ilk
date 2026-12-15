@@ -9,7 +9,15 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>SILK adjunta fotos como evidencia de los movimientos de activos.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>SILK registra la ubicación GPS de cada movimiento de activos en obra.</string>
+	<string>SILK registra la ubicación GPS en vivo de los despachos y movimientos de herramientas.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>SILK mantiene activo el rastreo GPS obligatorio en segundo plano durante un despacho en curso hasta confirmar la entrega.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>SILK mantiene activo el rastreo GPS obligatorio en segundo plano durante un despacho en curso hasta confirmar la entrega.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>io.flutter.embedded_views_preview</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>

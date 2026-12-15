@@ -20,6 +20,7 @@ import '../../../../core/widgets/silk_card.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../phase1/presentation/widgets/mobile_signature_pad.dart';
 import '../../data/tracking_repository.dart';
+import '../controllers/live_gps_broadcaster.dart';
 
 /// Despachos en vivo y transmisión GPS en tiempo real para bodegueros y conductores.
 class LiveDispatchTrackingPage extends ConsumerStatefulWidget {
@@ -38,13 +39,6 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
   String? _error;
 
   Timer? _refreshTimer;
-  StreamSubscription<Position>? _gpsSubscription;
-  String? _streamingDispatchId;
-  String? _streamingDispatchCode;
-  int _sentPings = 0;
-  double? _lastSpeedKmh;
-  double? _lastAccuracy;
-  bool _sendingPing = false;
   final Set<String> _markingDelivered = <String>{};
   final Set<String> _checkingIn = <String>{};
   _DeliverySuccessInfo? _lastDeliverySuccess;
@@ -70,7 +64,7 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
   @override
   void dispose() {
     _refreshTimer?.cancel();
-    unawaited(_gpsSubscription?.cancel());
+    // El GPS obligatorio vive en liveGpsBroadcasterProvider y NO se detiene al salir de esta pantalla.
     super.dispose();
   }
 
@@ -86,6 +80,16 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
         _loading = false;
         _error = null;
       });
+      // GPS obligatorio automático: si ya hay un despacho mío con check-in activo, garantizar transmisión.
+      final activeMine = items
+          .where((d) => !d.isCompleted && d.isCheckedIn && _canDrive(d))
+          .firstOrNull;
+      if (activeMine != null) {
+        final gps = ref.read(liveGpsBroadcasterProvider);
+        if (gps.dispatchId != activeMine.id || !gps.isActive) {
+          unawaited(ref.read(liveGpsBroadcasterProvider.notifier).startMandatory(activeMine));
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -127,117 +131,23 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     return true;
   }
 
-  Future<void> _toggleGpsStream(LiveDispatch dispatch) async {
-    if (_streamingDispatchId == dispatch.id) {
-      await _stopGpsStream(notify: true);
-      return;
-    }
-
+  Future<void> _ensureMandatoryGps(LiveDispatch dispatch) async {
     if (dispatch.trackingToken.isEmpty) {
       _showSnack('Este despacho aún no tiene enlace de seguimiento activo.', isError: true);
       return;
     }
-
-    final allowed = await _ensureLocationPermission();
-    if (!allowed || !mounted) return;
-
-    await _stopGpsStream(notify: false);
-
-    setState(() {
-      _streamingDispatchId = dispatch.id;
-      _streamingDispatchCode = dispatch.code.isNotEmpty ? dispatch.code : dispatch.projectName;
-      _sentPings = 0;
-      _lastSpeedKmh = null;
-      _lastAccuracy = null;
-    });
-
-    _showSnack('Transmitiendo GPS en vivo para $_streamingDispatchCode.');
-
-    // Envío inicial inmediato para confirmar señal sin esperar movimiento.
-    unawaited(_sendCurrentPositionOnce(dispatch));
-
-    const settings = LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 5);
-
-    _gpsSubscription = Geolocator.getPositionStream(locationSettings: settings).listen(
-      (position) {
-        unawaited(_pushPosition(dispatch, position));
-      },
-      onError: (Object err) {
-        if (!mounted) return;
-        _showSnack('Error en señal GPS: $err', isError: true);
-      },
-    );
-  }
-
-  Future<void> _sendCurrentPositionOnce(LiveDispatch dispatch) async {
-    try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
-        ),
-      );
-      await _pushPosition(dispatch, position);
-    } catch (_) {
-      // El stream continuo seguirá intentando al obtener fijación satelital.
-    }
-  }
-
-  Future<void> _pushPosition(LiveDispatch dispatch, Position position) async {
-    if (!mounted || _streamingDispatchId != dispatch.id || _sendingPing) return;
-    _sendingPing = true;
-    try {
-      final speedKmh = position.speed >= 0 ? position.speed * 3.6 : null;
-      final repo = ref.read(trackingRepositoryProvider);
-      final updated = await repo.sendPing(
-        dispatch.trackingToken,
-        lat: position.latitude,
-        lng: position.longitude,
-        accuracy: position.accuracy,
-        speedKmh: speedKmh,
-        status: 'en_ruta',
-      );
-      if (!mounted || _streamingDispatchId != dispatch.id) return;
-      setState(() {
-        _sentPings++;
-        _lastSpeedKmh = speedKmh;
-        _lastAccuracy = position.accuracy;
-        _dispatches = _dispatches.map((item) {
-          if (item.id != dispatch.id) return item;
-          return updated ??
-              item.copyWith(
-                status: 'en_ruta',
-                lastLat: position.latitude,
-                lastLng: position.longitude,
-                lastPingAt: DateTime.now(),
-              );
-        }).toList();
-      });
-    } catch (e) {
-      if (!mounted) return;
-      _showSnack(
-        humanizeError(
-          e,
-          fallback: 'No pudimos enviar tu ubicación ahora. Revisa tu señal e intenta de nuevo.',
-        ),
-        isError: true,
-      );
-    } finally {
-      _sendingPing = false;
-    }
-  }
-
-  Future<void> _stopGpsStream({required bool notify}) async {
-    await _gpsSubscription?.cancel();
-    _gpsSubscription = null;
+    final started = await ref.read(liveGpsBroadcasterProvider.notifier).startMandatory(dispatch);
     if (!mounted) return;
-    final wasStreaming = _streamingDispatchId != null;
-    setState(() {
-      _streamingDispatchId = null;
-      _streamingDispatchCode = null;
-    });
-    if (notify && wasStreaming) {
-      _showSnack('Transmisión GPS detenida.');
+    if (started) {
+      _showSnack('GPS obligatorio activo en segundo plano hasta confirmar la entrega.');
+    } else {
+      final err = ref.read(liveGpsBroadcasterProvider).lastError;
+      _showSnack(
+        err ?? 'Activa el permiso de ubicación en Ajustes para iniciar la ruta.',
+        isError: true,
+        actionLabel: 'Ajustes',
+        onAction: () => unawaited(Geolocator.openAppSettings()),
+      );
     }
   }
 
@@ -264,10 +174,6 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
     );
 
     if (confirmation == null || !mounted) return;
-
-    if (_streamingDispatchId == dispatch.id) {
-      await _stopGpsStream(notify: false);
-    }
 
     setState(() => _markingDelivered.add(dispatch.id));
     try {
@@ -299,6 +205,7 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
         signatureDataUrl: confirmation.signatureDataUrl,
         deliveryMediaUrl: confirmation.photoDataUrl,
       );
+      await ref.read(liveGpsBroadcasterProvider.notifier).stopForCompletedDispatch(dispatch.id);
 
       if (!mounted) return;
       setState(() {
@@ -365,23 +272,26 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
         driverName: dispatch.driverName,
       );
       if (!mounted) return;
+      final checkedInDispatch =
+          updated ??
+          dispatch.copyWith(
+            checkedInAt: DateTime.now(),
+            cargoType: choice.cargoType,
+            pickupLocation: choice.pickupLocation,
+            lastLat: position?.latitude,
+            lastLng: position?.longitude,
+          );
       setState(() {
-        _dispatches = _dispatches.map((item) {
-          if (item.id != dispatch.id) return item;
-          return updated ??
-              item.copyWith(
-                checkedInAt: DateTime.now(),
-                cargoType: choice.cargoType,
-                pickupLocation: choice.pickupLocation,
-                lastLat: position?.latitude,
-                lastLng: position?.longitude,
-              );
-        }).toList();
+        _dispatches = _dispatches.map((item) => item.id == dispatch.id ? checkedInDispatch : item).toList();
       });
+      // GPS obligatorio automático inmediatamente después del check-in de carga.
+      final started = await ref.read(liveGpsBroadcasterProvider.notifier).startMandatory(checkedInDispatch);
+      if (!mounted) return;
       _showSnack(
-        position == null
-            ? 'Check-in registrado sin ubicación. Activa el GPS para marcar el punto de salida.'
-            : 'Check-in de carga listo. Ya puedes transmitir tu ruta.',
+        started
+            ? 'Check-in registrado. GPS obligatorio activo en segundo plano hasta la entrega.'
+            : 'Check-in registrado. Activa el permiso de GPS para iniciar la transmisión obligatoria.',
+        isError: !started,
       );
     } catch (e) {
       if (!mounted) return;
@@ -515,18 +425,17 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
         ],
         if (_dispatches.any(_canDrive)) ...[
           _DriverGpsGuideCard(
-            isBroadcasting: _streamingDispatchId != null,
-            activeCode: _streamingDispatchCode,
+            isBroadcasting: ref.watch(liveGpsBroadcasterProvider).isActive,
+            activeCode: ref.watch(liveGpsBroadcasterProvider).dispatchCode,
           ),
           const SizedBox(height: 12),
         ],
-        if (_streamingDispatchId != null) ...[
+        if (ref.watch(liveGpsBroadcasterProvider).isActive) ...[
           _LiveTransmissionBanner(
-            code: _streamingDispatchCode ?? 'Despacho',
-            sentPings: _sentPings,
-            accuracyMeters: _lastAccuracy,
-            speedKmh: _lastSpeedKmh,
-            onStop: () => unawaited(_stopGpsStream(notify: true)),
+            code: ref.watch(liveGpsBroadcasterProvider).dispatchCode ?? 'Despacho',
+            sentPings: ref.watch(liveGpsBroadcasterProvider).sentPings,
+            accuracyMeters: ref.watch(liveGpsBroadcasterProvider).lastAccuracy,
+            speedKmh: ref.watch(liveGpsBroadcasterProvider).lastSpeedKmh,
           ),
           const SizedBox(height: 14),
         ],
@@ -613,10 +522,10 @@ class _LiveDispatchTrackingPageState extends ConsumerState<LiveDispatchTrackingP
           _DispatchCard(
             dispatch: dispatch,
             canDrive: _canDrive(dispatch),
-            isStreaming: _streamingDispatchId == dispatch.id,
+            isStreaming: ref.watch(liveGpsBroadcasterProvider).dispatchId == dispatch.id,
             isMarkingDelivered: _markingDelivered.contains(dispatch.id),
             isCheckingIn: _checkingIn.contains(dispatch.id),
-            onToggleGps: () => unawaited(_toggleGpsStream(dispatch)),
+            onToggleGps: () => unawaited(_ensureMandatoryGps(dispatch)),
             onMarkDelivered: () => unawaited(_confirmArrivalAndDelivery(dispatch)),
             onCheckIn: () => unawaited(_checkIn(dispatch)),
           ),
@@ -690,7 +599,7 @@ class _DriverGpsGuideCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Paso 1: Elige o crea tu envío · Paso 2: Toca Transmitir GPS · Paso 3: Confirma llegada con foto y firma',
+            'Paso 1: Haz Check-in de carga · Paso 2: El GPS obligatorio se activa solo (incluso en 2.º plano) · Paso 3: Confirma llegada con foto y firma',
             style: TextStyle(fontSize: 12, color: SilkColors.ink, height: 1.35),
           ),
         ],
@@ -703,7 +612,6 @@ class _LiveTransmissionBanner extends StatelessWidget {
   const _LiveTransmissionBanner({
     required this.code,
     required this.sentPings,
-    required this.onStop,
     this.accuracyMeters,
     this.speedKmh,
   });
@@ -712,7 +620,6 @@ class _LiveTransmissionBanner extends StatelessWidget {
   final int sentPings;
   final double? accuracyMeters;
   final double? speedKmh;
-  final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
@@ -749,13 +656,16 @@ class _LiveTransmissionBanner extends StatelessWidget {
               ],
             ),
           ),
-          TextButton(
-            onPressed: onStop,
-            style: TextButton.styleFrom(
-              foregroundColor: SilkColors.danger,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: SilkColors.success.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(999),
             ),
-            child: const Text('Detener', style: TextStyle(fontWeight: FontWeight.w700)),
+            child: const Text(
+              'Obligatorio · 2.º plano',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF14532D)),
+            ),
           ),
         ],
       ),
@@ -941,24 +851,51 @@ class _DispatchCard extends StatelessWidget {
                         )
                       : const Icon(LucideIcons.packageCheck, size: 20),
                   label: Text(
-                    isCheckingIn ? 'Registrando check-in...' : 'Check-in de carga',
+                    isCheckingIn ? 'Registrando check-in...' : 'Check-in de carga (activa GPS)',
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                 ),
+              ] else if (isStreaming) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: SilkColors.success.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: SilkColors.success.withValues(alpha: 0.35)),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(LucideIcons.radio, size: 18, color: SilkColors.success),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'GPS obligatorio activo en segundo plano hasta confirmar la entrega.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF14532D),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: onToggleGps,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: SilkColors.primary,
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  icon: const Icon(LucideIcons.navigation, size: 18),
+                  label: const Text(
+                    'Activar permiso GPS obligatorio',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ),
               ],
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: onToggleGps,
-                style: FilledButton.styleFrom(
-                  backgroundColor: isStreaming ? SilkColors.danger : SilkColors.primary,
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                icon: Icon(isStreaming ? LucideIcons.square : LucideIcons.navigation, size: 18),
-                label: Text(
-                  isStreaming ? 'Detener GPS' : 'Transmitir GPS en vivo',
-                  style: const TextStyle(fontSize: 15),
-                ),
-              ),
             ],
             const SizedBox(height: 12),
             _ArrivalConfirmationBanner(
