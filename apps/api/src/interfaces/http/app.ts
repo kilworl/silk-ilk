@@ -61,11 +61,11 @@ export const buildApp = async (
   await app.register(
     async (api) => {
       await api.register(authRoutes(useCases));
-      await api.register(assetRoutes(useCases));
-      await api.register(importRoutes(useCases));
+      await api.register(assetRoutes(useCases, notificationsStore));
+      await api.register(importRoutes(useCases, notificationsStore));
       await api.register(auditRoutes(useCases));
-      await api.register(movementRoutes(useCases));
-      await api.register(catalogRoutes(useCases));
+      await api.register(movementRoutes(useCases, notificationsStore));
+      await api.register(catalogRoutes(useCases, notificationsStore));
       await api.register(dashboardRoutes(useCases));
       await api.register(presignRoutes(useCases));
       await api.register(trackingRoutes(trackingStore, notificationsStore), {
